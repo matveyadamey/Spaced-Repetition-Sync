@@ -73,8 +73,9 @@ async def send_card_content(
     Send card question/answer.
 
     Plain text → edit_text / answer (keeps review UX).
-    With LaTeX → photo of rendered formula(s) + caption; for callbacks the old
-    message is deleted first because text messages cannot become photos via edit.
+    With LaTeX → one photo of the full card (text + inline formulas);
+    for callbacks the old message is deleted first because text cannot
+    become a photo via edit.
     """
     caption, png = render_text_formulas(text)
     message = _as_message(target)
@@ -87,12 +88,17 @@ async def send_card_content(
             await message.answer(text, reply_markup=reply_markup)
         return
 
-    photo = BufferedInputFile(png, filename="formula.png")
-    logger.info("Sending card content with LaTeX image (%s bytes)", len(png))
+    photo = BufferedInputFile(png, filename="card.png")
+    logger.info("Sending full-card LaTeX image (%s bytes)", len(png))
+
+    # Text is already inside the image; skip caption to avoid duplication.
+    kwargs = {"reply_markup": reply_markup}
+    if caption:
+        kwargs["caption"] = caption
 
     if is_callback:
         await _safe_delete(message)
-        await message.answer_photo(photo, caption=caption, reply_markup=reply_markup)
+        await message.answer_photo(photo, **kwargs)
         return
 
-    await message.answer_photo(photo, caption=caption, reply_markup=reply_markup)
+    await message.answer_photo(photo, **kwargs)

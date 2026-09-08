@@ -3,10 +3,10 @@ from io import BytesIO
 from app.services.latex_service import (
     contains_latex,
     extract_latex_bodies,
+    render_card_png,
     render_latex_png,
     render_text_formulas,
-    stack_pngs,
-    strip_latex_to_caption,
+    tokenize,
 )
 from PIL import Image
 
@@ -18,19 +18,19 @@ def test_contains_and_extract_dollar_and_brackets():
     assert bodies == [r"\int_0^1 x\,dx", r"\frac{a}{b}", "x^2", "y=1"]
 
 
+def test_tokenize_marks_display_vs_inline():
+    segs = tokenize(r"До $a$ и $$\frac{1}{2}$$ после")
+    kinds = [(s.kind, s.display) for s in segs]
+    assert ("math", False) in kinds
+    assert ("math", True) in kinds
+
+
 def test_no_latex():
     assert not contains_latex("Просто текст без формул?")
     assert extract_latex_bodies("Просто текст") == []
     caption, png = render_text_formulas("Просто текст")
     assert caption == "Просто текст"
     assert png is None
-
-
-def test_strip_latex_to_caption():
-    caption = strip_latex_to_caption(r"Найдите $\sqrt{2}$ и ответ")
-    assert "Найдите" in caption
-    assert "ответ" in caption
-    assert "$" not in caption
 
 
 def test_render_latex_png_produces_image():
@@ -41,22 +41,24 @@ def test_render_latex_png_produces_image():
     assert img.width > 0 and img.height > 0
 
 
-def test_render_text_formulas_returns_stacked_image():
+def test_render_text_formulas_returns_full_card_image():
     caption, png = render_text_formulas(r"Сумма $a+b$ и частное $\frac{1}{2}$")
+    assert caption is None
     assert png is not None
-    assert "Сумма" in caption
-    assert "$" not in caption
     img = Image.open(BytesIO(png))
-    assert img.height > 10
+    assert img.width >= 800
+    assert img.height > 40
 
 
-def test_stack_single_png_passthrough():
-    one = render_latex_png("x")
-    assert one is not None
-    assert stack_pngs([one]) == one
-
-
-def test_only_formula_caption_fallback():
-    caption, png = render_text_formulas(r"$$\int_0^1 x dx$$")
+def test_render_card_png_handles_multiline_and_display():
+    text = "Найдите интеграл\n$$\\int_0^1 x\\,dx$$\nи сравните с $1/2$."
+    png = render_card_png(text)
     assert png is not None
-    assert caption == "Формула"
+    img = Image.open(BytesIO(png))
+    assert img.height > 80
+
+
+def test_only_formula_still_renders():
+    caption, png = render_text_formulas(r"$$\int_0^1 x dx$$")
+    assert caption is None
+    assert png is not None

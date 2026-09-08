@@ -846,8 +846,8 @@ async def test_send_question_with_latex_sends_photo(session, monkeypatch, user_w
     callback.message.delete.assert_awaited()
     callback.message.answer_photo.assert_awaited_once()
     kwargs = callback.message.answer_photo.await_args.kwargs
-    assert "caption" in kwargs
     assert kwargs["reply_markup"] is not None
+    assert "caption" not in kwargs or kwargs.get("caption") in (None, "")
     callback.message.edit_text.assert_not_awaited()
 
 
