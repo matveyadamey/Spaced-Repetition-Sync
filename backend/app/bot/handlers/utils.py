@@ -5,6 +5,7 @@ import logging
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
+from app.bot.card_media import send_card_content
 from app.bot.keyboards import back_to_main_kb, main_menu_kb, show_answer_keyboard
 from app.database import AsyncSessionLocal
 from app.services.review_service import (
@@ -44,17 +45,12 @@ async def _send_error(target: Message | CallbackQuery, text: str) -> None:
 
 
 async def _send_question(target: Message | CallbackQuery, session_id: str, card) -> None:
-    """Универсальная отправка вопроса"""
-    if hasattr(target, "message") and hasattr(target.message, "edit_text"):
-        await target.message.edit_text(
-            card.question,
-            reply_markup=show_answer_keyboard(session_id, card.id),
-        )
-    else:
-        await target.answer(
-            card.question,
-            reply_markup=show_answer_keyboard(session_id, card.id),
-        )
+    """Универсальная отправка вопроса (LaTeX → картинка)."""
+    await send_card_content(
+        target,
+        card.question,
+        reply_markup=show_answer_keyboard(session_id, card.id),
+    )
 
 
 async def _start_deck_review(

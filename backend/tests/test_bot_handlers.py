@@ -49,7 +49,10 @@ def make_message(user_id: int = 1001):
         from_user=SimpleNamespace(id=user_id),
         answer=AsyncMock(),
         answer_document=AsyncMock(),
+        answer_photo=AsyncMock(),
+        delete=AsyncMock(),
         edit_text=AsyncMock(),
+        edit_caption=AsyncMock(),
         edit_reply_markup=AsyncMock(),
     )
 
@@ -821,6 +824,48 @@ async def test_on_set_deck_callback_ignores_missing_context():
     callback.message = None
     await decks.on_set_deck_callback(callback)
     callback.answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_send_question_with_latex_sends_photo(session, monkeypatch, user_with_token):
+    patch_session(monkeypatch, session)
+    user, _ = user_with_token
+    await create_deck(session, user, "Матан")
+    await seed_cards(
+        session,
+        user,
+        deck="Матан",
+        source_file="a.md",
+        questions=[r"Что такое $\sqrt{2}$?"],
+    )
+    deck = (await session.execute(select(Deck).where(Deck.user_id == user.id))).scalar_one()
+
+    callback = make_callback("revdeck:1")
+    await utils._start_deck_review(callback, user.telegram_id, deck.id)
+
+    callback.message.delete.assert_awaited()
+    callback.message.answer_photo.assert_awaited_once()
+    kwargs = callback.message.answer_photo.await_args.kwargs
+    assert "caption" in kwargs
+    assert kwargs["reply_markup"] is not None
+    callback.message.edit_text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_replace_message_text_falls_back_from_photo(monkeypatch):
+    from app.bot.card_media import replace_message_text
+
+    message = make_message()
+    message.edit_text = AsyncMock(side_effect=Exception("not a text message"))
+    message.edit_caption = AsyncMock(side_effect=Exception("no caption"))
+    callback = make_callback("review:x", message=message)
+
+    await replace_message_text(callback, "Готово", reply_markup=None, parse_mode="HTML")
+
+    message.delete.assert_awaited()
+    message.answer.assert_awaited_once()
+    assert message.answer.await_args.args[0] == "Готово"
+    assert message.answer.await_args.kwargs.get("parse_mode") == "HTML"
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@ import logging
 from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.bot.card_media import replace_message_text, send_card_content
 from app.bot.handlers.utils import _send_question, _start_deck_review
 from app.bot.keyboards import (
     back_to_main_kb,
@@ -149,7 +150,8 @@ async def on_review_callback(callback: CallbackQuery) -> None:
             return
 
         if action == "show":
-            await callback.message.edit_text(
+            await send_card_content(
+                callback,
                 f"{current.question}\n\n{current.answer}",
                 reply_markup=rate_keyboard(session_id, card_id),
             )
@@ -169,17 +171,20 @@ async def on_review_callback(callback: CallbackQuery) -> None:
             finished, reviewed_count = await rate_current_card(session, review_session, card_id, q)
             await callback.answer()
 
+            done_text = f"🎉 <b>Сессия завершена!</b>\n\nПовторено карточек: {reviewed_count}"
             if finished:
-                await callback.message.edit_text(
-                    f"🎉 <b>Сессия завершена!</b>\n\nПовторено карточек: {reviewed_count}",
+                await replace_message_text(
+                    callback,
+                    done_text,
                     reply_markup=back_to_main_kb(),
                     parse_mode="HTML",
                 )
                 return
             next_card = await get_current_card(session, review_session)
             if next_card is None:
-                await callback.message.edit_text(
-                    f"🎉 <b>Сессия завершена!</b>\n\nПовторено карточек: {reviewed_count}",
+                await replace_message_text(
+                    callback,
+                    done_text,
                     reply_markup=back_to_main_kb(),
                     parse_mode="HTML",
                 )
