@@ -327,7 +327,7 @@ function formatSyncNotice(result) {
 }
 
 // main.ts
-var SERVER_URL = "https://spaced-repetition-sync-production.up.railway.app";
+var SERVER_URL = "https://spacedrepetition.iamamaev.ru";
 var DEFAULT_SETTINGS = {
   token: "",
   delimiter: "::",

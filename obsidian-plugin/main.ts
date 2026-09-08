@@ -15,7 +15,7 @@ import {
   syncCards,
 } from "./src/sync";
 
-const SERVER_URL = "https://spaced-repetition-sync-production.up.railway.app";
+const SERVER_URL = "https://spacedrepetition.iamamaev.ru";
 
 interface SpacedRepetitionSettings {
   token: string;
