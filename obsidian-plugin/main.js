@@ -26,7 +26,126 @@ __export(main_exports, {
   default: () => SpacedRepetitionPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
+
+// src/deck-modals.ts
+var import_obsidian = require("obsidian");
+
+// src/deck-name.ts
+function normalizeDeckName(raw) {
+  if (raw == null) {
+    return null;
+  }
+  const cleaned = raw.trim().replace(/\s+/g, " ");
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+// src/deck-modals.ts
+var NO_DECK_LABEL = "\u0431\u0435\u0437 \u043A\u043E\u043B\u043E\u0434\u044B";
+var DeckSelectModal = class extends import_obsidian.Modal {
+  constructor(app, decks, onResult) {
+    super(app);
+    this.decks = decks;
+    this.onResult = onResult;
+    this.settled = false;
+  }
+  finish(result) {
+    if (this.settled) {
+      return;
+    }
+    this.settled = true;
+    this.close();
+    this.onResult(result);
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u043E\u043B\u043E\u0434\u0443" });
+    contentEl.createEl("p", {
+      text: "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0438\u0437 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0431\u0443\u0434\u0443\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u0432 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u0443\u044E \u043A\u043E\u043B\u043E\u0434\u0443."
+    });
+    const list = contentEl.createDiv({ cls: "spaced-rep-deck-list" });
+    const addButton = (label, result) => {
+      const btn = list.createEl("button", { text: label, cls: "spaced-rep-deck-btn" });
+      btn.addEventListener("click", () => this.finish(result));
+    };
+    addButton(NO_DECK_LABEL, null);
+    for (const deck of this.decks) {
+      addButton(deck.name, deck.name);
+    }
+    addButton("+ \u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043A\u043E\u043B\u043E\u0434\u0443", "add");
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.settled) {
+      this.settled = true;
+      this.onResult("cancelled");
+    }
+  }
+};
+var DeckNameModal = class extends import_obsidian.Modal {
+  constructor(app, onResult) {
+    super(app);
+    this.onResult = onResult;
+    this.settled = false;
+  }
+  finish(name) {
+    if (this.settled) {
+      return;
+    }
+    this.settled = true;
+    this.close();
+    this.onResult(name);
+  }
+  submit() {
+    this.finish(normalizeDeckName(this.inputEl.value));
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "\u041D\u043E\u0432\u0430\u044F \u043A\u043E\u043B\u043E\u0434\u0430" });
+    contentEl.createEl("p", { text: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043A\u043E\u043B\u043E\u0434\u044B." });
+    this.inputEl = contentEl.createEl("input", {
+      cls: "spaced-rep-deck-name-input",
+      attr: {
+        type: "text",
+        placeholder: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440: \u041C\u0430\u0442\u0430\u043D"
+      }
+    });
+    this.inputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.submit();
+      }
+    });
+    const actions = contentEl.createDiv({ cls: "spaced-rep-deck-name-actions" });
+    const cancelBtn = actions.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430" });
+    cancelBtn.addEventListener("click", () => this.finish(null));
+    const createBtn = actions.createEl("button", {
+      text: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C",
+      cls: "mod-cta"
+    });
+    createBtn.addEventListener("click", () => this.submit());
+    window.setTimeout(() => this.inputEl.focus(), 0);
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.settled) {
+      this.settled = true;
+      this.onResult(null);
+    }
+  }
+};
+function openDeckSelectModal(app, decks) {
+  return new Promise((resolve) => {
+    new DeckSelectModal(app, decks, resolve).open();
+  });
+}
+function openDeckNameModal(app) {
+  return new Promise((resolve) => {
+    new DeckNameModal(app, resolve).open();
+  });
+}
 
 // src/parser.ts
 function parseCards(content, delimiter, sourceFile) {
@@ -74,7 +193,7 @@ function dedupeByQuestion(cards) {
 }
 
 // src/sync.ts
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 var SyncError = class extends Error {
   constructor(message, kind) {
     super(message);
@@ -90,7 +209,7 @@ function authHeaders(token) {
 }
 async function requestJson(url, token, options = {}) {
   try {
-    const response = await (0, import_obsidian.requestUrl)({
+    const response = await (0, import_obsidian2.requestUrl)({
       url,
       method: options.method ?? "GET",
       headers: authHeaders(token),
@@ -209,58 +328,12 @@ function formatSyncNotice(result) {
 
 // main.ts
 var SERVER_URL = "https://spaced-repetition-sync-production.up.railway.app";
-var NO_DECK_LABEL = "\u0431\u0435\u0437 \u043A\u043E\u043B\u043E\u0434\u044B";
 var DEFAULT_SETTINGS = {
   token: "",
   delimiter: "::",
   autoSyncOnStartup: false
 };
-var DeckSelectModal = class extends import_obsidian2.Modal {
-  constructor(app, decks, onResult) {
-    super(app);
-    this.decks = decks;
-    this.onResult = onResult;
-    this.settled = false;
-  }
-  finish(result) {
-    if (this.settled) {
-      return;
-    }
-    this.settled = true;
-    this.close();
-    this.onResult(result);
-  }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.empty();
-    contentEl.createEl("h2", { text: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u043E\u043B\u043E\u0434\u0443" });
-    contentEl.createEl("p", {
-      text: "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0438\u0437 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u0431\u0443\u0434\u0443\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u0432 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u0443\u044E \u043A\u043E\u043B\u043E\u0434\u0443."
-    });
-    const list = contentEl.createDiv({ cls: "spaced-rep-deck-list" });
-    const addButton = (label, result) => {
-      const btn = list.createEl("button", { text: label });
-      btn.style.display = "block";
-      btn.style.width = "100%";
-      btn.style.marginBottom = "8px";
-      btn.addEventListener("click", () => this.finish(result));
-    };
-    addButton(NO_DECK_LABEL, null);
-    for (const deck of this.decks) {
-      addButton(deck.name, deck.name);
-    }
-    addButton("+ \u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043A\u043E\u043B\u043E\u0434\u0443", "add");
-  }
-  onClose() {
-    const { contentEl } = this;
-    contentEl.empty();
-    if (!this.settled) {
-      this.settled = true;
-      this.onResult("cancelled");
-    }
-  }
-};
-var SpacedRepetitionPlugin = class extends import_obsidian2.Plugin {
+var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
   constructor() {
     super(...arguments);
     this.settings = DEFAULT_SETTINGS;
@@ -282,40 +355,32 @@ var SpacedRepetitionPlugin = class extends import_obsidian2.Plugin {
     }
   }
   chooseDeck(decks) {
-    return new Promise((resolve) => {
-      const modal = new DeckSelectModal(this.app, decks, resolve);
-      modal.open();
-    });
+    return openDeckSelectModal(this.app, decks);
   }
-  async askDeckName() {
-    const name = window.prompt("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043D\u043E\u0432\u043E\u0439 \u043A\u043E\u043B\u043E\u0434\u044B:");
-    if (name === null) {
-      return null;
-    }
-    const cleaned = name.trim();
-    return cleaned || null;
+  askDeckName() {
+    return openDeckNameModal(this.app);
   }
   async runSync(fromStartup = false) {
     if (!this.settings.token.trim()) {
-      new import_obsidian2.Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u043E\u043A\u0435\u043D \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u043F\u043B\u0430\u0433\u0438\u043D\u0430.");
+      new import_obsidian3.Notice("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u043E\u043A\u0435\u043D \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u043F\u043B\u0430\u0433\u0438\u043D\u0430.");
       return;
     }
     const active = this.app.workspace.getActiveFile();
-    if (!(active instanceof import_obsidian2.TFile) || active.extension !== "md") {
+    if (!(active instanceof import_obsidian3.TFile) || active.extension !== "md") {
       if (!fromStartup) {
-        new import_obsidian2.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 Markdown-\u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043B\u044F \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438.");
+        new import_obsidian3.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 Markdown-\u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0434\u043B\u044F \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438.");
       }
       return;
     }
     try {
       const token = this.settings.token.trim();
-      new import_obsidian2.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
+      new import_obsidian3.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
       let decks = await fetchDecks(SERVER_URL, token);
       let deckName = null;
       while (true) {
         const choice = await this.chooseDeck(decks);
         if (choice === "cancelled") {
-          new import_obsidian2.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
+          new import_obsidian3.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
           return;
         }
         if (choice === "add") {
@@ -324,7 +389,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian2.Plugin {
             continue;
           }
           const created = await createDeck(SERVER_URL, token, newName);
-          new import_obsidian2.Notice(`\u041A\u043E\u043B\u043E\u0434\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0430: ${created.name}`);
+          new import_obsidian3.Notice(`\u041A\u043E\u043B\u043E\u0434\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0430: ${created.name}`);
           decks = await fetchDecks(SERVER_URL, token);
           deckName = created.name;
           break;
@@ -337,15 +402,15 @@ var SpacedRepetitionPlugin = class extends import_obsidian2.Plugin {
         parseCards(content, this.settings.delimiter, active.path)
       );
       const deckLabel = deckName ?? NO_DECK_LABEL;
-      new import_obsidian2.Notice(`\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 ${cards.length} \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \xAB${deckLabel}\xBB\u2026`);
+      new import_obsidian3.Notice(`\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 ${cards.length} \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \xAB${deckLabel}\xBB\u2026`);
       const result = await syncCards(SERVER_URL, token, active.path, deckName, cards);
-      new import_obsidian2.Notice(formatSyncNotice(result), 1e4);
+      new import_obsidian3.Notice(formatSyncNotice(result), 1e4);
     } catch (error) {
       if (error instanceof SyncError) {
-        new import_obsidian2.Notice(error.message, 1e4);
+        new import_obsidian3.Notice(error.message, 1e4);
       } else {
         const detail = error instanceof Error ? error.message : String(error);
-        new import_obsidian2.Notice(`\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438: ${detail}`, 1e4);
+        new import_obsidian3.Notice(`\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438: ${detail}`, 1e4);
       }
       console.error(error);
     }
@@ -357,7 +422,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian2.Plugin {
     await this.saveData(this.settings);
   }
 };
-var SpacedRepetitionSettingTab = class extends import_obsidian2.PluginSettingTab {
+var SpacedRepetitionSettingTab = class extends import_obsidian3.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -366,19 +431,19 @@ var SpacedRepetitionSettingTab = class extends import_obsidian2.PluginSettingTab
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h2", { text: "Spaced Repetition Sync" });
-    new import_obsidian2.Setting(containerEl).setName("Token").setDesc("\u0422\u043E\u043A\u0435\u043D \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438 \u0438\u0437 Telegram-\u0431\u043E\u0442\u0430 (/token)").addText(
+    new import_obsidian3.Setting(containerEl).setName("Token").setDesc("\u0422\u043E\u043A\u0435\u043D \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438 \u0438\u0437 Telegram-\u0431\u043E\u0442\u0430 (/token)").addText(
       (text) => text.setPlaceholder("\u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0442\u043E\u043A\u0435\u043D").setValue(this.plugin.settings.token).onChange(async (value) => {
         this.plugin.settings.token = value.trim();
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Delimiter").setDesc("\u0420\u0430\u0437\u0434\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u043C\u0435\u0436\u0434\u0443 \u0432\u043E\u043F\u0440\u043E\u0441\u043E\u043C \u0438 \u043E\u0442\u0432\u0435\u0442\u043E\u043C \u0432 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430\u0445").addText(
+    new import_obsidian3.Setting(containerEl).setName("Delimiter").setDesc("\u0420\u0430\u0437\u0434\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u043C\u0435\u0436\u0434\u0443 \u0432\u043E\u043F\u0440\u043E\u0441\u043E\u043C \u0438 \u043E\u0442\u0432\u0435\u0442\u043E\u043C \u0432 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430\u0445").addText(
       (text) => text.setPlaceholder("::").setValue(this.plugin.settings.delimiter).onChange(async (value) => {
         this.plugin.settings.delimiter = value || "::";
         await this.plugin.saveSettings();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("Automatic synchronization on startup").setDesc("\u0410\u0432\u0442\u043E\u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435 Obsidian").addToggle(
+    new import_obsidian3.Setting(containerEl).setName("Automatic synchronization on startup").setDesc("\u0410\u0432\u0442\u043E\u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438 \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435 Obsidian").addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.autoSyncOnStartup).onChange(async (value) => {
         this.plugin.settings.autoSyncOnStartup = value;
         await this.plugin.saveSettings();

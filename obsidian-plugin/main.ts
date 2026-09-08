@@ -1,8 +1,13 @@
 import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
 
+import {
+  NO_DECK_LABEL,
+  openDeckNameModal,
+  openDeckSelectModal,
+  type DeckPickResult,
+} from "./src/deck-modals";
 import { dedupeByQuestion, parseCards } from "./src/parser";
 import {
-  DeckInfo,
   SyncError,
   createDeck,
   fetchDecks,
@@ -11,7 +16,6 @@ import {
 } from "./src/sync";
 
 const SERVER_URL = "https://spaced-repetition-sync-production.up.railway.app";
-const NO_DECK_LABEL = "без колоды";
 
 interface SpacedRepetitionSettings {
   token: string;
@@ -24,64 +28,6 @@ const DEFAULT_SETTINGS: SpacedRepetitionSettings = {
   delimiter: "::",
   autoSyncOnStartup: false,
 };
-
-type DeckPickResult = "cancelled" | "add" | string | null;
-
-class DeckSelectModal extends Modal {
-  private settled = false;
-
-  constructor(
-    app: App,
-    private readonly decks: DeckInfo[],
-    private readonly onResult: (result: DeckPickResult) => void,
-  ) {
-    super(app);
-  }
-
-  private finish(result: DeckPickResult) {
-    if (this.settled) {
-      return;
-    }
-    this.settled = true;
-    this.close();
-    this.onResult(result);
-  }
-
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.empty();
-    contentEl.createEl("h2", { text: "Выберите колоду" });
-    contentEl.createEl("p", {
-      text: "Карточки из открытой заметки будут сохранены в выбранную колоду.",
-    });
-
-    const list = contentEl.createDiv({ cls: "spaced-rep-deck-list" });
-
-    const addButton = (label: string, result: DeckPickResult) => {
-      const btn = list.createEl("button", { text: label });
-      btn.style.display = "block";
-      btn.style.width = "100%";
-      btn.style.marginBottom = "8px";
-      btn.addEventListener("click", () => this.finish(result));
-    };
-
-    addButton(NO_DECK_LABEL, null);
-    for (const deck of this.decks) {
-      addButton(deck.name, deck.name);
-    }
-    addButton("+ Добавить колоду", "add");
-  }
-
-  onClose() {
-    const { contentEl } = this;
-    contentEl.empty();
-    // Esc / click outside without choosing
-    if (!this.settled) {
-      this.settled = true;
-      this.onResult("cancelled");
-    }
-  }
-}
 
 export default class SpacedRepetitionPlugin extends Plugin {
   settings: SpacedRepetitionSettings = DEFAULT_SETTINGS;
@@ -106,20 +52,12 @@ export default class SpacedRepetitionPlugin extends Plugin {
     }
   }
 
-  chooseDeck(decks: DeckInfo[]): Promise<DeckPickResult> {
-    return new Promise((resolve) => {
-      const modal = new DeckSelectModal(this.app, decks, resolve);
-      modal.open();
-    });
+  chooseDeck(decks: Parameters<typeof openDeckSelectModal>[1]): Promise<DeckPickResult> {
+    return openDeckSelectModal(this.app, decks);
   }
 
-  async askDeckName(): Promise<string | null> {
-    const name = window.prompt("Название новой колоды:");
-    if (name === null) {
-      return null;
-    }
-    const cleaned = name.trim();
-    return cleaned || null;
+  askDeckName(): Promise<string | null> {
+    return openDeckNameModal(this.app);
   }
 
   async runSync(fromStartup = false) {

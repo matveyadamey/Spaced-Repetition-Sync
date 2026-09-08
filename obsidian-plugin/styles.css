@@ -1,1 +1,21 @@
-# Spaced Repetition Sync styles (optional)
+.spaced-rep-deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.spaced-rep-deck-btn {
+  width: 100%;
+}
+
+.spaced-rep-deck-name-input {
+  width: 100%;
+  margin: 12px 0;
+}
+
+.spaced-rep-deck-name-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

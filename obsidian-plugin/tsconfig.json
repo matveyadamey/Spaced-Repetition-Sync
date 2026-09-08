@@ -14,5 +14,5 @@
     "lib": ["DOM", "ES2020"]
   },
   "include": ["src/**/*.ts", "main.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/__mocks__/**"]
 }
