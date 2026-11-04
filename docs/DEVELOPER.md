@@ -157,8 +157,10 @@ CI (`.github/workflows/ci.yml`) на push/PR в `main`: pytest + ruff, typecheck
 | `app/services/sync_service.py` | Зеркальная синхронизация в одной транзакции |
 | `app/services/review_service.py` | Сессии `/review`, статистика, reset |
 | `app/services/export_service.py` | Экспорт колоды в Markdown (`/export_deck`) |
-| `app/services/latex_service.py` | Детект LaTeX и рендер формул в PNG |
-| `app/bot/card_media.py` | Отправка карточки текстом или фото с формулами |
+| `app/services/latex_service.py` | Детект LaTeX и сборка rich-сообщения с формулами |
+| `app/services/pro_service.py` | Доступ к Pro: бесплатный список, подписка, платежи |
+| `app/bot/handlers/pro.py` | Экран Pro, оплата в Telegram Stars, `/paysupport`, `/terms` |
+| `app/bot/card_media.py` | Отправка карточки текстом или rich-сообщением с формулами |
 | `app/services/token_service.py` | Генерация и хеширование токенов |
 | `app/services/notification_service.py` | Отправка системных уведомлений (напр. первый sync) |
 | `app/bot/handlers/` | Пакет с роутерами: `start`, `onboarding`, `decks`, `review`, `settings` |

@@ -45,7 +45,7 @@ async def _send_error(target: Message | CallbackQuery, text: str) -> None:
 
 
 async def _send_question(target: Message | CallbackQuery, session_id: str, card) -> None:
-    """Универсальная отправка вопроса (LaTeX → картинка)."""
+    """Универсальная отправка вопроса (LaTeX → нативные формулы)."""
     await send_card_content(
         target,
         card.question,

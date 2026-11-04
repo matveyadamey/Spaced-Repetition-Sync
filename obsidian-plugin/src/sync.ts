@@ -152,7 +152,7 @@ export async function syncCards(
     }),
   });
 
-  if (status === 400) {
+  if (status === 400 || status === 402) {
     const detail =
       typeof data === "object" && data && "detail" in data
         ? String((data as { detail: unknown }).detail)

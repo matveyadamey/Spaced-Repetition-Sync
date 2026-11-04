@@ -76,6 +76,25 @@ async def send_notifications(bot: Bot):
             print(f"Не удалось отправить уведомление пользователю {telegram_id}: {e}")
 
 
+# --- УВЕДОМЛЕНИЕ О ЛИМИТЕ КАРТОЧЕК ---
+async def notify_card_limit(bot: Bot, telegram_id: int, limit: int) -> None:
+    """Сообщает, что заметка не отправлена из-за лимита бесплатного тарифа."""
+    keyboard = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="⭐ Подробнее о Pro", callback_data="menu_pro")]
+        ]
+    )
+    try:
+        await bot.send_message(
+            telegram_id,
+            f"Заметка не отправлена: на бесплатном тарифе можно хранить до {limit} карточек. "
+            "Уже добавленные карточки остаются доступны для повторения.",
+            reply_markup=keyboard,
+        )
+    except Exception as e:
+        logger.warning("Failed to send card limit notice to telegram_id=%s: %s", telegram_id, e)
+
+
 # --- УВЕДОМЛЕНИЕ О ПЕРВОМ SYNC ---
 async def notify_first_sync(
     bot: Bot, telegram_id: int, cards_count: int, deck_name: str | None = None

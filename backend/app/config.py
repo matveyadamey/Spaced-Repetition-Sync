@@ -28,6 +28,11 @@ class Settings(BaseSettings):
         "https://github.com/matveyadamey/Spaced-Repetition-Sync#установка-через-brat"
     )
     max_request_body_bytes: int = 10 * 1024 * 1024
+    free_card_limit: int = 300
+    pro_price_stars: int = 149
+    # Telegram IDs through a comma: these accounts get Pro without payment
+    free_access_telegram_ids: str = ""
+    support_contact: str = "https://github.com/matveyadamey/Spaced-Repetition-Sync/issues"
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -35,6 +40,18 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return normalize_database_url(value)
         return value
+
+    @field_validator("free_access_telegram_ids")
+    @classmethod
+    def _validate_free_access_ids(cls, value: str) -> str:
+        for item in value.split(","):
+            if item.strip() and not item.strip().isdecimal():
+                raise ValueError(f"Telegram ID must be a number: {item.strip()!r}")
+        return value
+
+    @property
+    def free_access_ids(self) -> set[int]:
+        return {int(item) for item in self.free_access_telegram_ids.split(",") if item.strip()}
 
 
 settings = Settings()

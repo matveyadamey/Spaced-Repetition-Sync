@@ -12,6 +12,8 @@ from app.models.user import User
 from app.schemas.deck import DeckCreate, DeckListResponse, DeckOut
 from app.schemas.sync import SyncRequest, SyncResponse
 from app.services import deck_service
+from app.services.notification_service import notify_card_limit
+from app.services.pro_service import CardLimitExceeded
 from app.services.sync_service import sync_cards
 
 logger = logging.getLogger(__name__)
@@ -72,6 +74,7 @@ async def sync_endpoint(
         payload.deck,
         len(payload.cards),
     )
+    telegram_id = user.telegram_id
     try:
         result = await sync_cards(
             session,
@@ -80,6 +83,21 @@ async def sync_endpoint(
             deck=payload.deck,
             cards=payload.cards,
             bot=get_bot(request),
+        )
+    except CardLimitExceeded as exc:
+        await session.rollback()
+        logger.info("Sync rejected by card limit for telegram_id=%s", telegram_id)
+        bot = get_bot(request)
+        if bot is not None:
+            await notify_card_limit(bot, telegram_id, exc.limit)
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": (
+                    f"Заметка не отправлена: достигнут лимит в {exc.limit} карточек. "
+                    "Оформите Pro в Telegram-боте или удалите ненужные карточки."
+                )
+            },
         )
     except ValueError as exc:
         await session.rollback()

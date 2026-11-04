@@ -1,12 +1,12 @@
-"""Send review card text, rendering LaTeX formulas as Telegram photos when needed."""
+"""Send review card text, using native Telegram rich messages for LaTeX formulas."""
 
 from __future__ import annotations
 
 import logging
 
-from aiogram.types import BufferedInputFile
+from aiogram.exceptions import TelegramBadRequest
 
-from app.services.latex_service import render_text_formulas
+from app.services.latex_service import build_rich_message
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ async def replace_message_text(target, text: str, *, reply_markup=None, parse_mo
     """
     Replace current review message with text.
 
-    After LaTeX cards the previous message may be a photo, so edit_text can fail:
+    The previous message may be a photo from an older bot version, so edit_text can fail:
     try edit_text → edit_caption → delete + answer.
     """
     message = _as_message(target)
@@ -63,6 +63,18 @@ async def replace_message_text(target, text: str, *, reply_markup=None, parse_mo
     await message.answer(text, **kwargs)
 
 
+async def _send_rich_message(target, rich_message, *, reply_markup=None) -> None:
+    message = _as_message(target)
+    if _is_callback_like(target):
+        try:
+            await message.edit_text(rich_message=rich_message, reply_markup=reply_markup)
+            return
+        except Exception:
+            logger.debug("Rich edit_text failed; sending new message", exc_info=True)
+        await _safe_delete(message)
+    await message.answer_rich(rich_message, reply_markup=reply_markup)
+
+
 async def send_card_content(
     target,
     text: str,
@@ -73,32 +85,18 @@ async def send_card_content(
     Send card question/answer.
 
     Plain text → edit_text / answer (keeps review UX).
-    With LaTeX → one photo of the full card (text + inline formulas);
-    for callbacks the old message is deleted first because text cannot
-    become a photo via edit.
+    With LaTeX → rich message rendered natively by Telegram; if Telegram rejects
+    it, the card is sent as plain text with the formula source visible.
     """
-    caption, png = render_text_formulas(text)
-    message = _as_message(target)
-    is_callback = _is_callback_like(target)
+    rich_message = build_rich_message(text)
+    if rich_message is not None:
+        try:
+            await _send_rich_message(target, rich_message, reply_markup=reply_markup)
+            return
+        except TelegramBadRequest:
+            logger.warning("Telegram rejected rich message; sending plain text", exc_info=True)
 
-    if png is None:
-        if is_callback:
-            await replace_message_text(target, text, reply_markup=reply_markup)
-        else:
-            await message.answer(text, reply_markup=reply_markup)
-        return
-
-    photo = BufferedInputFile(png, filename="card.png")
-    logger.info("Sending full-card LaTeX image (%s bytes)", len(png))
-
-    # Text is already inside the image; skip caption to avoid duplication.
-    kwargs = {"reply_markup": reply_markup}
-    if caption:
-        kwargs["caption"] = caption
-
-    if is_callback:
-        await _safe_delete(message)
-        await message.answer_photo(photo, **kwargs)
-        return
-
-    await message.answer_photo(photo, **kwargs)
+    if _is_callback_like(target):
+        await replace_message_text(target, text, reply_markup=reply_markup)
+    else:
+        await _as_message(target).answer(text, reply_markup=reply_markup)

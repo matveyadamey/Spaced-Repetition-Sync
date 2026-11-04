@@ -28,6 +28,9 @@ __export(main_exports, {
 module.exports = __toCommonJS(main_exports);
 var import_obsidian3 = require("obsidian");
 
+// src/config.ts
+var SERVER_URL = "https://spacedrepetition.iamamaev.ru";
+
 // src/deck-modals.ts
 var import_obsidian = require("obsidian");
 
@@ -327,7 +330,6 @@ function formatSyncNotice(result) {
 }
 
 // main.ts
-var SERVER_URL = "https://spacedrepetition.iamamaev.ru";
 var DEFAULT_SETTINGS = {
   token: "",
   delimiter: "::",

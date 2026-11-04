@@ -1,5 +1,6 @@
-import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
+import { App, Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
 
+import { SERVER_URL } from "./src/config";
 import {
   NO_DECK_LABEL,
   openDeckNameModal,
@@ -14,8 +15,6 @@ import {
   formatSyncNotice,
   syncCards,
 } from "./src/sync";
-
-const SERVER_URL = "https://spacedrepetition.iamamaev.ru";
 
 interface SpacedRepetitionSettings {
   token: string;

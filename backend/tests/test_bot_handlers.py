@@ -50,6 +50,7 @@ def make_message(user_id: int = 1001):
         answer=AsyncMock(),
         answer_document=AsyncMock(),
         answer_photo=AsyncMock(),
+        answer_rich=AsyncMock(),
         delete=AsyncMock(),
         edit_text=AsyncMock(),
         edit_caption=AsyncMock(),
@@ -827,7 +828,9 @@ async def test_on_set_deck_callback_ignores_missing_context():
 
 
 @pytest.mark.asyncio
-async def test_send_question_with_latex_sends_photo(session, monkeypatch, user_with_token):
+async def test_send_question_with_latex_edits_to_rich_message(
+    session, monkeypatch, user_with_token
+):
     patch_session(monkeypatch, session)
     user, _ = user_with_token
     await create_deck(session, user, "Матан")
@@ -843,12 +846,41 @@ async def test_send_question_with_latex_sends_photo(session, monkeypatch, user_w
     callback = make_callback("revdeck:1")
     await utils._start_deck_review(callback, user.telegram_id, deck.id)
 
-    callback.message.delete.assert_awaited()
-    callback.message.answer_photo.assert_awaited_once()
-    kwargs = callback.message.answer_photo.await_args.kwargs
+    callback.message.edit_text.assert_awaited_once()
+    kwargs = callback.message.edit_text.await_args.kwargs
     assert kwargs["reply_markup"] is not None
-    assert "caption" not in kwargs or kwargs.get("caption") in (None, "")
-    callback.message.edit_text.assert_not_awaited()
+    assert kwargs["rich_message"].blocks[0].text[1].expression == r"\sqrt{2}"
+    callback.message.answer_photo.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_rich_card_replaces_message_when_edit_fails():
+    from app.bot.card_media import send_card_content
+
+    message = make_message()
+    message.edit_text = AsyncMock(side_effect=Exception("old photo message"))
+    callback = make_callback("review:x", message=message)
+
+    await send_card_content(callback, r"$x^2$", reply_markup="kb")
+
+    message.delete.assert_awaited_once()
+    message.answer_rich.assert_awaited_once()
+    assert message.answer_rich.await_args.kwargs["reply_markup"] == "kb"
+
+
+@pytest.mark.asyncio
+async def test_rejected_rich_card_falls_back_to_plain_text():
+    from aiogram.exceptions import TelegramBadRequest
+    from app.bot.card_media import send_card_content
+
+    message = make_message()
+    message.answer_rich = AsyncMock(
+        side_effect=TelegramBadRequest(method=AsyncMock(), message="bad rich message")
+    )
+
+    await send_card_content(message, r"Сколько $x^2$?", reply_markup="kb")
+
+    message.answer.assert_awaited_once_with(r"Сколько $x^2$?", reply_markup="kb")
 
 
 @pytest.mark.asyncio

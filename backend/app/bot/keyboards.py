@@ -85,10 +85,19 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="Повторить карточки", callback_data="menu_review")],
             [InlineKeyboardButton(text="Управление колодами", callback_data="menu_decks")],
             [InlineKeyboardButton(text="Статистика", callback_data="menu_stats")],
+            [InlineKeyboardButton(text="⭐ Pro", callback_data="menu_pro")],
             [InlineKeyboardButton(text="Сброс прогресса", callback_data="menu_reset")],
             [InlineKeyboardButton(text="Настройки", callback_data="settings")],
         ]
     )
+
+
+def pro_menu_kb(invoice_link: str | None = None, price: int = 0) -> InlineKeyboardMarkup:
+    """Клавиатура экрана Pro; кнопка оплаты есть, только если подписку можно оформить"""
+    rows = [[InlineKeyboardButton(text="◀️ Назад в главное меню", callback_data="back_to_main")]]
+    if invoice_link is not None:
+        rows.insert(0, [InlineKeyboardButton(text=f"Оформить за {price} ⭐", url=invoice_link)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def decks_menu_kb() -> InlineKeyboardMarkup:

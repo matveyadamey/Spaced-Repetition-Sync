@@ -4,11 +4,13 @@ from datetime import UTC, date, datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.models.card import Card
 from app.models.progress import Progress
 from app.models.user import User
 from app.schemas.sync import SyncCardIn, SyncResponse
 from app.services.deck_service import resolve_deck_id
+from app.services.pro_service import CardLimitExceeded, has_pro
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +77,12 @@ async def sync_cards(
         select(Card).where(Card.user_id == user.id, Card.source_file == source_file)
     )
     note_cards = {card.question: card for card in note_result.scalars().all()}
+
+    new_count = sum(1 for card in unique_cards if card.question not in existing_by_question)
+    removed_count = sum(1 for question in note_cards if question not in seen_questions)
+    total_after_sync = len(existing_by_question) + new_count - removed_count
+    if new_count and total_after_sync > settings.free_card_limit and not has_pro(user):
+        raise CardLimitExceeded(settings.free_card_limit, total_after_sync)
 
     today = date.today()
     now = datetime.now(UTC)

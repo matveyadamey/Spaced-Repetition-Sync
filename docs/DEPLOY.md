@@ -39,6 +39,10 @@ Railway сам создаст `DATABASE_URL` в variables у сервиса Post
 | `BOT_TOKEN` | токен от BotFather |
 | `ENVIRONMENT` | `production` |
 | `LOG_LEVEL` | `INFO` |
+| `SUPPORT_CONTACT` | контакт для вопросов по оплате: Telegram или почта |
+| `FREE_ACCESS_TELEGRAM_IDS` | Telegram ID через запятую: этим аккаунтам Pro бесплатно |
+| `FREE_CARD_LIMIT` | лимит карточек без Pro, по умолчанию `300` |
+| `PRO_PRICE_STARS` | цена Pro в звёздах за 30 дней, по умолчанию `149` |
 
 
 > Имя сервиса БД может отличаться (`Postgres`, `PostgreSQL`, …). В UI Variables нажмите **Add Variable** → **Add Reference** и выберите `DATABASE_URL` у Postgres.
@@ -81,6 +85,14 @@ GET https://<your-service>.up.railway.app/health
 ```
 
 В Telegram бот должен отвечать на `/start`.
+
+---
+
+### Бесплатный доступ и возвраты
+
+Telegram ID пользователь видит на экране `/pro` в боте. Чтобы выдать бесплатный доступ, добавьте ID в `FREE_ACCESS_TELEGRAM_IDS`; после смены переменной Railway перезапустит сервис. Если убрать ID из списка, бесплатный доступ закончится, а карточки останутся.
+
+Возврат звёзд делается вручную методом Bot API `refundStarPayment`, ему нужны `user_id` (Telegram ID) и `telegram_payment_charge_id` из таблицы `payments`. После возврата бот сам обновит срок Pro.
 
 ---
 
