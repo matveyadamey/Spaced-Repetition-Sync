@@ -233,6 +233,22 @@ async def rate_current_card(
     return finished, review_session.reviewed_count
 
 
+async def get_today_counts(session: AsyncSession, user: User) -> tuple[int, int]:
+    """Return (cards to review, of them new), as a review of all decks would show them."""
+    base = (
+        select(func.count())
+        .select_from(Card)
+        .join(Progress, Progress.card_id == Card.id)
+        .where(Card.user_id == user.id)
+    )
+    due = await session.scalar(
+        base.where(Progress.last_reviewed_at.is_not(None), Progress.next_review <= current_date())
+    )
+    new = await session.scalar(base.where(Progress.last_reviewed_at.is_(None)))
+    new = min(new or 0, settings.max_new_cards_per_session)
+    return (due or 0) + new, new
+
+
 async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]:
     today = current_date()
     start_of_day = start_of_current_day()

@@ -5,12 +5,15 @@ import logging
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
-from app.bot.card_media import send_card_content
+from app.bot.card_media import replace_message_text, send_card_content
 from app.bot.keyboards import back_to_main_kb, main_menu_kb, show_answer_keyboard
 from app.database import AsyncSessionLocal
 from app.services.review_service import (
+    ALL_DECKS,
     get_current_card,
     get_or_create_user,
+    get_stats,
+    get_today_counts,
     start_review_session,
 )
 
@@ -62,7 +65,12 @@ async def _start_deck_review(
             session, user, deck_id=deck_id, difficulty=difficulty
         )
         if review_session is None:
-            await _send_error(target, "В этой колоде нет карточек для повторения.")
+            await _send_error(
+                target,
+                "На сегодня карточек для повторения нет."
+                if deck_id == ALL_DECKS
+                else "В этой колоде нет карточек для повторения.",
+            )
             return
         card = await get_current_card(session, review_session)
         if card is None:
@@ -72,14 +80,36 @@ async def _start_deck_review(
         await _send_question(target, review_session.session_id, card)
 
 
+def _cards_nominative(count: int) -> str:
+    if count % 10 == 1 and count % 100 != 11:
+        return "карточка"
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return "карточки"
+    return "карточек"
+
+
+def _main_menu_text(to_review: int, new: int, total: int) -> str:
+    if to_review:
+        new_line = f"\n\nНовых: {new}" if new else ""
+        return f"<b>Сегодня {to_review} {_cards_nominative(to_review)}</b>{new_line}"
+    if total:
+        return "<b>На сегодня всё</b>\n\nСледующие карточки придут по расписанию."
+    return (
+        "<b>Карточек пока нет</b>\n\n"
+        "Создайте их в Obsidian и отправьте командой «Отправить карточки на сервер»."
+    )
+
+
 async def show_main_menu(target: Message | CallbackQuery):
     """Универсальная функция показа главного меню"""
-    text = (
-        "<b>Главное меню</b>\n\n"
-        "Вы создаёте карточки в Obsidian, плагин отправляет их на сервер, "
-        "а повторения проходят здесь, в Telegram."
-    )
+    async with AsyncSessionLocal() as session:
+        user = await get_or_create_user(session, target.from_user.id)
+        to_review, new = await get_today_counts(session, user)
+        stats = await get_stats(session, user)
+
+    text = _main_menu_text(to_review, new, stats["total"])
+    keyboard = main_menu_kb(can_review=to_review > 0)
     if hasattr(target, "message") and hasattr(target.message, "edit_text"):
-        await target.message.edit_text(text, reply_markup=main_menu_kb(), parse_mode="HTML")
+        await replace_message_text(target, text, reply_markup=keyboard, parse_mode="HTML")
     else:
-        await target.answer(text, reply_markup=main_menu_kb(), parse_mode="HTML")
+        await target.answer(text, reply_markup=keyboard, parse_mode="HTML")

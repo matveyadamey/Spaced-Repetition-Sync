@@ -99,20 +99,17 @@ def edit_card_deck_keyboard(card_id: int, decks: list[tuple[int, str]]) -> Inlin
 
 
 # --- КЛАВИАТУРЫ ГЛАВНОГО МЕНЮ И НАВИГАЦИИ ---
-def main_menu_kb() -> InlineKeyboardMarkup:
-    """Клавиатура главного меню"""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="📦 Установка плагина", callback_data="menu_install")],
-            [InlineKeyboardButton(text="🔑 Получить новый токен", callback_data="menu_token")],
-            [InlineKeyboardButton(text="Повторить карточки", callback_data="menu_review")],
-            [InlineKeyboardButton(text="Управление колодами", callback_data="menu_decks")],
-            [InlineKeyboardButton(text="Статистика", callback_data="menu_stats")],
-            [InlineKeyboardButton(text="⭐ Pro", callback_data="menu_pro")],
-            [InlineKeyboardButton(text="Сброс прогресса", callback_data="menu_reset")],
-            [InlineKeyboardButton(text="Настройки", callback_data="settings")],
-        ]
-    )
+def main_menu_kb(*, can_review: bool = True) -> InlineKeyboardMarkup:
+    """Клавиатура главного меню: кнопка повторения есть, только когда есть что повторять"""
+    rows = [
+        [InlineKeyboardButton(text="Колоды", callback_data="menu_decks")],
+        [InlineKeyboardButton(text="Статистика", callback_data="menu_stats")],
+        [InlineKeyboardButton(text="⭐ Pro", callback_data="menu_pro")],
+        [InlineKeyboardButton(text="Настройки", callback_data="settings")],
+    ]
+    if can_review:
+        rows.insert(0, [InlineKeyboardButton(text="▶️ Начать повторение", callback_data="revall")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def pro_menu_kb(invoice_link: str | None = None, price: int = 0) -> InlineKeyboardMarkup:
@@ -127,6 +124,7 @@ def decks_menu_kb() -> InlineKeyboardMarkup:
     """Клавиатура меню колод"""
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="▶️ Повторить колоду", callback_data="menu_review")],
             [InlineKeyboardButton(text="Мои колоды", callback_data="decks_list")],
             [InlineKeyboardButton(text="Добавить колоду", callback_data="deck_add")],
             [InlineKeyboardButton(text="Удалить колоду", callback_data="deck_delete")],

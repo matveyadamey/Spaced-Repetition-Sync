@@ -190,13 +190,15 @@ async def settings_menu(callback: CallbackQuery) -> None:
     builder = InlineKeyboardBuilder()
 
     builder.button(
-        text="◀️ Назад в главное меню",
-        callback_data="back_to_main",
-    )
-
-    builder.button(
         text="Отключить уведомления" if allow else "Включить уведомления",
         callback_data="disable_notifications" if allow else "enable_notifications",
+    )
+    builder.button(text="📦 Установка плагина", callback_data="menu_install")
+    builder.button(text="🔑 Получить новый токен", callback_data="menu_token")
+    builder.button(text="Сброс прогресса", callback_data="menu_reset")
+    builder.button(
+        text="◀️ Назад в главное меню",
+        callback_data="back_to_main",
     )
 
     builder.adjust(1)

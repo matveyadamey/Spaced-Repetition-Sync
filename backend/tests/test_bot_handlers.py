@@ -128,13 +128,14 @@ async def test_help_command_relaunches_onboarding(session, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_process_back():
+async def test_process_back(session, monkeypatch):
+    patch_session(monkeypatch, session)
     callback = make_callback("back_to_main")
     state = make_state()
     await start.process_back(callback, state)
     state.clear.assert_awaited_once()
     callback.message.edit_text.assert_awaited_once()
-    assert "Главное меню" in callback.message.edit_text.await_args.args[0]
+    assert "Карточек пока нет" in callback.message.edit_text.await_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -400,11 +401,12 @@ async def test_menu_install_opens_install_step():
 
 
 @pytest.mark.asyncio
-async def test_show_main_menu_with_callback():
+async def test_show_main_menu_with_callback(session, monkeypatch):
+    patch_session(monkeypatch, session)
     callback = make_callback("some_callback")
     await utils.show_main_menu(callback)
     callback.message.edit_text.assert_awaited_once()
-    assert "Главное меню" in callback.message.edit_text.await_args.args[0]
+    assert "Карточек пока нет" in callback.message.edit_text.await_args.args[0]
 
 
 @pytest.mark.asyncio
@@ -999,27 +1001,25 @@ async def test_cmd_decks_list_ignores_missing_user():
 
 
 @pytest.mark.asyncio
-async def test_show_main_menu_displays_correct_text():
-    message = make_message()
+async def test_show_main_menu_displays_correct_text(session, monkeypatch, user_with_token):
+    patch_session(monkeypatch, session)
+    user, _ = user_with_token
+    await seed_cards(session, user, deck=None, source_file="a.md", questions=["Q?"])
+    message = make_message(user.telegram_id)
     await utils.show_main_menu(message)
 
     message.answer.assert_awaited_once()
-    text = message.answer.await_args.args[0]
-    assert "Главное меню" in text
-    assert "Obsidian" in text
-    assert "Telegram" in text
+    assert "Сегодня 1 карточка" in message.answer.await_args.args[0]
 
     markup = message.answer.await_args.kwargs["reply_markup"]
-    buttons = [btn for row in markup.inline_keyboard for btn in row]
-
-    button_texts = [btn.text for btn in buttons]
-    assert "📦 Установка плагина" in button_texts
-    assert "🔑 Получить новый токен" in button_texts
-    assert "Повторить карточки" in button_texts
-    assert "Управление колодами" in button_texts
-    assert "Статистика" in button_texts
-    assert "Сброс прогресса" in button_texts
-    assert "Настройки" in button_texts
+    button_texts = [btn.text for row in markup.inline_keyboard for btn in row]
+    assert button_texts == [
+        "▶️ Начать повторение",
+        "Колоды",
+        "Статистика",
+        "⭐ Pro",
+        "Настройки",
+    ]
 
 
 # ==========================================
