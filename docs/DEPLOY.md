@@ -113,7 +113,7 @@ matveyadamey/Spaced-Repetition-Sync
    - **Token** — из `/token` в Telegram
    - **Delimiter** — разделитель карточек (по умолчанию `::`)
 
-URL сервера встроен в плагин (`https://spacedrepetition.iamamaev.ru`), отдельно указывать его не нужно.
+URL сервера встроен в плагин (`https://spaced-repetition-sync-production-7921.up.railway.app`), отдельно указывать его не нужно.
 
 ### Как BRAT обновляет плагин
 

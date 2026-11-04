@@ -29,7 +29,7 @@ module.exports = __toCommonJS(main_exports);
 var import_obsidian3 = require("obsidian");
 
 // src/config.ts
-var SERVER_URL = "https://spacedrepetition.iamamaev.ru";
+var SERVER_URL = "https://spaced-repetition-sync-production-7921.up.railway.app";
 
 // src/deck-modals.ts
 var import_obsidian = require("obsidian");
@@ -302,7 +302,7 @@ async function syncCards(serverUrl, token, sourceFile, deck, cards) {
       }))
     })
   });
-  if (status === 400) {
+  if (status === 400 || status === 402) {
     const detail = typeof data === "object" && data && "detail" in data ? String(data.detail) : "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438.";
     throw new SyncError(detail, "validation");
   }
