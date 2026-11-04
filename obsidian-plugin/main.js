@@ -46,10 +46,11 @@ function normalizeDeckName(raw) {
 // src/deck-modals.ts
 var NO_DECK_LABEL = "\u0431\u0435\u0437 \u043A\u043E\u043B\u043E\u0434\u044B";
 var DeckSelectModal = class extends import_obsidian.Modal {
-  constructor(app, decks, onResult) {
+  constructor(app, decks, onResult, lastDeck) {
     super(app);
     this.decks = decks;
     this.onResult = onResult;
+    this.lastDeck = lastDeck;
     this.settled = false;
   }
   finish(result) {
@@ -72,6 +73,10 @@ var DeckSelectModal = class extends import_obsidian.Modal {
       const btn = list.createEl("button", { text: label, cls: "spaced-rep-deck-btn" });
       btn.addEventListener("click", () => this.finish(result));
     };
+    const lastDeckExists = this.lastDeck === null || this.decks.some((deck) => deck.name === this.lastDeck);
+    if (this.lastDeck !== void 0 && lastDeckExists) {
+      addButton(`\u041A\u0430\u043A \u0432 \u043F\u0440\u043E\u0448\u043B\u044B\u0439 \u0440\u0430\u0437: ${this.lastDeck ?? NO_DECK_LABEL}`, this.lastDeck);
+    }
     addButton(NO_DECK_LABEL, null);
     for (const deck of this.decks) {
       addButton(deck.name, deck.name);
@@ -180,9 +185,9 @@ function openConfirmEmptySyncModal(app, notePath) {
     new ConfirmEmptySyncModal(app, notePath, resolve).open();
   });
 }
-function openDeckSelectModal(app, decks) {
+function openDeckSelectModal(app, decks, lastDeck) {
   return new Promise((resolve) => {
-    new DeckSelectModal(app, decks, resolve).open();
+    new DeckSelectModal(app, decks, resolve, lastDeck).open();
   });
 }
 function openDeckNameModal(app) {
@@ -406,8 +411,8 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
       });
     }
   }
-  chooseDeck(decks) {
-    return openDeckSelectModal(this.app, decks);
+  chooseDeck(decks, lastDeck) {
+    return openDeckSelectModal(this.app, decks, lastDeck);
   }
   askDeckName() {
     return openDeckNameModal(this.app);
@@ -437,7 +442,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
         new import_obsidian3.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
         let decks = await fetchDecks(SERVER_URL, token);
         while (true) {
-          const choice = await this.chooseDeck(decks);
+          const choice = await this.chooseDeck(decks, savedDeck);
           if (choice === "cancelled") {
             new import_obsidian3.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
             return;

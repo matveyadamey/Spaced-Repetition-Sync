@@ -1,5 +1,6 @@
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
+from difflib import SequenceMatcher
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,10 +10,45 @@ from app.models.card import Card
 from app.models.progress import Progress
 from app.models.user import User
 from app.schemas.sync import SyncCardIn, SyncResponse
+from app.services.clock import current_date
 from app.services.deck_service import resolve_deck_id
 from app.services.pro_service import CardLimitExceeded, has_pro
 
 logger = logging.getLogger(__name__)
+
+RENAME_SIMILARITY = 0.85
+RENAME_SIMILARITY_SAME_ANSWER = 0.7
+MAX_RENAME_COMPARISONS = 40_000
+
+
+def _match_renamed_cards(new_cards: list[SyncCardIn], removed: list[Card]) -> dict[str, Card]:
+    """Find edited questions: a new card this similar to a removed one is the same card."""
+    if len(new_cards) * len(removed) > MAX_RENAME_COMPARISONS:
+        return {}
+
+    candidates: list[tuple[float, str, Card]] = []
+    for card_in in new_cards:
+        for card in removed:
+            threshold = (
+                RENAME_SIMILARITY_SAME_ANSWER
+                if card.answer == card_in.answer
+                else RENAME_SIMILARITY
+            )
+            matcher = SequenceMatcher(None, card.question, card_in.question)
+            if matcher.quick_ratio() < threshold:
+                continue
+            similarity = matcher.ratio()
+            if similarity >= threshold:
+                candidates.append((similarity, card_in.question, card))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    renamed: dict[str, Card] = {}
+    used_card_ids: set[int] = set()
+    for _, question, card in candidates:
+        if question not in renamed and card.id not in used_card_ids:
+            renamed[question] = card
+            used_card_ids.add(card.id)
+    return renamed
 
 
 async def sync_cards(
@@ -78,19 +114,30 @@ async def sync_cards(
     )
     note_cards = {card.question: card for card in note_result.scalars().all()}
 
-    new_count = sum(1 for card in unique_cards if card.question not in existing_by_question)
-    removed_count = sum(1 for question in note_cards if question not in seen_questions)
+    new_cards = [card for card in unique_cards if card.question not in existing_by_question]
+    removed_cards = [
+        card for question, card in note_cards.items() if question not in seen_questions
+    ]
+    renamed_cards = _match_renamed_cards(new_cards, removed_cards)
+    renamed_card_ids = {card.id for card in renamed_cards.values()}
+
+    new_count = len(new_cards) - len(renamed_cards)
+    removed_count = len(removed_cards) - len(renamed_cards)
     total_after_sync = len(existing_by_question) + new_count - removed_count
     if new_count and total_after_sync > settings.free_card_limit and not has_pro(user):
         raise CardLimitExceeded(settings.free_card_limit, total_after_sync)
 
-    today = date.today()
+    today = current_date()
     now = datetime.now(UTC)
     incoming_questions: set[str] = set()
 
     for card_in in unique_cards:
         incoming_questions.add(card_in.question)
         existing = existing_by_question.get(card_in.question)
+        renamed = renamed_cards.get(card_in.question)
+        if renamed is not None:
+            renamed.question = card_in.question
+            existing = renamed
         if existing is None:
             new_card = Card(
                 user_id=user.id,
@@ -120,7 +167,7 @@ async def sync_cards(
 
     deleted = 0
     for question, card in note_cards.items():
-        if question not in incoming_questions:
+        if question not in incoming_questions and card.id not in renamed_card_ids:
             await session.execute(delete(Progress).where(Progress.card_id == card.id))
             await session.delete(card)
             deleted += 1

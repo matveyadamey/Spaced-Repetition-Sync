@@ -1,5 +1,5 @@
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 from html import escape
 
 from aiogram import Bot
@@ -13,6 +13,7 @@ from app.models.card import Card
 from app.models.progress import Progress
 from app.models.review_session import ReviewSession
 from app.models.user import User
+from app.services.clock import current_date
 
 logging.basicConfig(
     level=getattr(logging, settings.log_level.upper(), logging.INFO),
@@ -30,7 +31,7 @@ def users_to_notify_query():
         .join(Progress, Progress.card_id == Card.id)
         .where(
             Card.user_id == User.id,
-            or_(Progress.next_review <= date.today(), Progress.last_reviewed_at.is_(None)),
+            or_(Progress.next_review <= current_date(), Progress.last_reviewed_at.is_(None)),
         )
         .exists()
     )
@@ -72,11 +73,7 @@ async def send_notifications(bot: Bot):
                 text=f"Вы не повторяли карточки {delta_hours} ч., пора учиться!",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=[
-                        [
-                            InlineKeyboardButton(
-                                text="Повторить карточки", callback_data="menu_review"
-                            )
-                        ],
+                        [InlineKeyboardButton(text="▶️ Начать повторение", callback_data="revall")],
                         [
                             InlineKeyboardButton(
                                 text="Отключить уведомления", callback_data="disable_notifications"

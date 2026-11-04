@@ -100,8 +100,8 @@ async def test_send_notifications_success():
         assert len(markup.inline_keyboard) == 2
 
         review_button = markup.inline_keyboard[0][0]
-        assert review_button.text == "Повторить карточки"
-        assert review_button.callback_data == "menu_review"
+        assert review_button.text == "▶️ Начать повторение"
+        assert review_button.callback_data == "revall"
 
         disable_button = markup.inline_keyboard[1][0]
         assert disable_button.text == "Отключить уведомления"

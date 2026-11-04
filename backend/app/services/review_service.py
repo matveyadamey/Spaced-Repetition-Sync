@@ -1,7 +1,7 @@
 import secrets
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,8 +11,11 @@ from app.models.deck import Deck
 from app.models.progress import Progress
 from app.models.review_session import ReviewSession
 from app.models.user import User
+from app.services.clock import current_date, start_of_current_day
 from app.services.deck_service import NO_DECK_LABEL
 from app.services.sm2 import apply_sm2
+
+ALL_DECKS = -1
 
 
 async def get_or_create_user(session: AsyncSession, telegram_id: int) -> User:
@@ -38,12 +41,14 @@ async def deactivate_active_sessions(session: AsyncSession, user_id: int) -> Non
 def _deck_filter(deck_id: int | None):
     if deck_id is None:
         return Card.deck_id.is_(None)
+    if deck_id == ALL_DECKS:
+        return true()
     return Card.deck_id == deck_id
 
 
 async def list_reviewable_decks(session: AsyncSession, user: User) -> list[tuple[int | None, str]]:
     """Return decks for /review picker: колоды, где сегодня есть что повторять."""
-    today = date.today()
+    today = current_date()
     is_ready = or_(Progress.next_review <= today, Progress.last_reviewed_at.is_(None))
 
     named_ready = await session.execute(
@@ -77,7 +82,7 @@ async def start_review_session(
     deck_id: int | None = None,
     difficulty: int = 3,  # 1: с оценкой «Легко», 2: «Легко» и «Средне», 3: все
 ) -> ReviewSession | None:
-    today = date.today()
+    today = current_date()
     deck_clause = _deck_filter(deck_id)
 
     if difficulty == 1:
@@ -87,7 +92,7 @@ async def start_review_session(
         due_q_filter = Progress.q.in_([3, 5])
         include_new_cards = False
     else:  # 3 - "все"
-        due_q_filter = Progress.q.in_([1, 3, 5])
+        due_q_filter = Progress.q.in_([1, 2, 3, 5])
         include_new_cards = True
 
     due_result = await session.execute(
@@ -229,8 +234,8 @@ async def rate_current_card(
 
 
 async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]:
-    today = date.today()
-    start_of_day = datetime.combine(today, datetime.min.time()).replace(tzinfo=UTC)
+    today = current_date()
+    start_of_day = start_of_current_day()
 
     total = await session.scalar(
         select(func.count()).select_from(Card).where(Card.user_id == user.id)
@@ -274,7 +279,7 @@ async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]
 
 
 async def reset_progress(session: AsyncSession, user: User) -> int:
-    today = date.today()
+    today = current_date()
     now = datetime.now(UTC)
     result = await session.execute(
         select(Progress).join(Card, Card.id == Progress.card_id).where(Card.user_id == user.id)

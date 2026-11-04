@@ -250,7 +250,7 @@ async def test_cmd_export_deck_branches(session, monkeypatch, user_with_token):
     document = ok.answer_document.await_args.args[0]
     caption = ok.answer_document.await_args.kwargs["caption"]
     assert document.filename == "Матан.md"
-    assert "Экспорт завершён: 1 карт." in caption
+    assert "Экспорт завершён. Карточек: 1" in caption
 
     menu_calls = ok.answer.await_args_list
     assert len(menu_calls) == 1
@@ -618,18 +618,18 @@ async def test_cmd_review_branches(session, monkeypatch, user_with_token):
 
     empty = make_callback("menu_review")
     await review.cmd_review(empty)
-    assert "Нет карточек для повторения" in empty.message.answer.await_args.kwargs["text"]
-    assert empty.message.answer.await_args.kwargs["reply_markup"] is not None
+    assert "Нет карточек для повторения" in empty.message.edit_text.await_args.args[0]
+    assert empty.message.edit_text.await_args.kwargs["reply_markup"] is not None
 
     await create_deck(session, user, "Матан")
     await seed_cards(session, user, deck="Матан", source_file="a.md", questions=["Math?"])
 
     ok = make_callback("menu_review")
     await review.cmd_review(ok)
-    ok.message.answer.assert_awaited_once()
-    assert "Выберите колоду для повторения:" in ok.message.answer.await_args.kwargs["text"]
+    ok.message.edit_text.assert_awaited_once()
+    assert "Выберите колоду для повторения:" in ok.message.edit_text.await_args.args[0]
 
-    markup = ok.message.answer.await_args.kwargs["reply_markup"]
+    markup = ok.message.edit_text.await_args.kwargs["reply_markup"]
     all_callbacks = [button.callback_data for row in markup.inline_keyboard for button in row]
     assert any(data.startswith("revdeck:") for data in all_callbacks)
     assert "back_to_main" in all_callbacks
@@ -729,7 +729,7 @@ async def test_on_review_callback_show_and_invalid_cases(session, monkeypatch, u
     all_callbacks = [btn.callback_data for row in markup.inline_keyboard for btn in row]
     assert "back_to_main" in all_callbacks
 
-    bad_rate = make_callback(f"review:{rev_session.session_id}:{card.id}:rate:2")
+    bad_rate = make_callback(f"review:{rev_session.session_id}:{card.id}:rate:4")
     await review.on_review_callback(bad_rate)
     bad_rate.answer.assert_awaited_once_with("Некорректная оценка.", show_alert=True)
 

@@ -27,7 +27,7 @@ async def show_onboarding_welcome(target: Message | CallbackQuery, state: FSMCon
     text = (
         "👋 <b>Привет! Это Spaced Repetition Sync.</b>\n\n"
         "Карточки пишете в Obsidian, повторяете здесь.\n\n"
-        "Давайте настроим за 3 минуты."
+        "Давайте всё настроим. Понадобится компьютер с Obsidian."
     )
 
     if hasattr(target, "message") and hasattr(target.message, "edit_text"):

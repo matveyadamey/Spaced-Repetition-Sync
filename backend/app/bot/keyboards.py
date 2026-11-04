@@ -1,6 +1,7 @@
 from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.services.deck_service import NO_DECK_LABEL
+from app.services.sm2 import apply_sm2
 
 
 # --- КЛАВИАТУРЫ РЕЖИМА ПОВТОРЕНИЯ ---
@@ -18,22 +19,44 @@ def show_answer_keyboard(session_id: str, card_id: int) -> InlineKeyboardMarkup:
     )
 
 
-def rate_keyboard(session_id: str, card_id: int) -> InlineKeyboardMarkup:
+def _rate_label(name: str, q: int, progress) -> str:
+    if progress is None:
+        return name
+    next_review = apply_sm2(
+        q=q,
+        interval=progress.interval,
+        ease_factor=progress.ease_factor,
+        repetition=progress.repetition,
+    )
+    return f"{name} · {next_review.interval} дн."
+
+
+def rate_keyboard(session_id: str, card_id: int, progress=None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="Сложно",
+                    text=_rate_label("Не вспомнил", 1, progress),
                     callback_data=f"review:{session_id}:{card_id}:rate:1",
-                ),
+                )
+            ],
+            [
                 InlineKeyboardButton(
-                    text="Средне",
+                    text=_rate_label("Сложно", 2, progress),
+                    callback_data=f"review:{session_id}:{card_id}:rate:2",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_rate_label("Средне", 3, progress),
                     callback_data=f"review:{session_id}:{card_id}:rate:3",
-                ),
+                )
+            ],
+            [
                 InlineKeyboardButton(
-                    text="Легко",
+                    text=_rate_label("Легко", 5, progress),
                     callback_data=f"review:{session_id}:{card_id}:rate:5",
-                ),
+                )
             ],
             [InlineKeyboardButton(text="◀️ Назад в главное меню", callback_data="back_to_main")],
         ]

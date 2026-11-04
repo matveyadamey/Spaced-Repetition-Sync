@@ -13,6 +13,7 @@ from app.bot.keyboards import (
 from app.database import AsyncSessionLocal
 from app.models.card import Card
 from app.services.review_service import (
+    ALL_DECKS,
     get_active_session,
     get_current_card,
     get_or_create_user,
@@ -39,8 +40,9 @@ async def cmd_review(callback: CallbackQuery) -> None:
         stats = await get_stats(session, user)
 
     if not decks:
-        await callback.message.answer(
-            text=(
+        await replace_message_text(
+            callback,
+            (
                 "На сегодня всё: карточек для повторения нет."
                 if stats["total"]
                 else "Нет карточек для повторения.\n\n"
@@ -54,15 +56,28 @@ async def cmd_review(callback: CallbackQuery) -> None:
     logger.info("Review started by telegram_id=%s", callback.from_user.id)
 
     kb = review_deck_keyboard(decks)
+    if len(decks) > 1:
+        kb.inline_keyboard.insert(
+            0, [InlineKeyboardButton(text="▶️ Все колоды", callback_data="revall")]
+        )
     kb.inline_keyboard.append(
         [InlineKeyboardButton(text="◀️ Назад в главное меню", callback_data="back_to_main")]
     )
 
-    await callback.message.answer(
-        text="<b>Выберите колоду для повторения:</b>",
+    await replace_message_text(
+        callback,
+        "<b>Выберите колоду для повторения:</b>",
         reply_markup=kb,
         parse_mode="HTML",
     )
+
+
+@router.callback_query(F.data == "revall")
+async def on_review_all_callback(callback: CallbackQuery) -> None:
+    if callback.from_user is None or callback.message is None:
+        return
+    await callback.answer()
+    await _start_deck_review(callback, callback.from_user.id, ALL_DECKS)
 
 
 @router.callback_query(F.data.startswith("revdeck:"))
@@ -184,7 +199,7 @@ async def on_review_callback(callback: CallbackQuery) -> None:
             await send_card_content(
                 callback,
                 f"{current.question}\n\n{current.answer}",
-                reply_markup=rate_keyboard(session_id, card_id),
+                reply_markup=rate_keyboard(session_id, card_id, current.progress),
             )
             await callback.answer()
             return
@@ -195,7 +210,7 @@ async def on_review_callback(callback: CallbackQuery) -> None:
             except ValueError:
                 await callback.answer("Некорректная оценка.", show_alert=True)
                 return
-            if q not in (1, 3, 5):
+            if q not in (1, 2, 3, 5):
                 await callback.answer("Некорректная оценка.", show_alert=True)
                 return
 

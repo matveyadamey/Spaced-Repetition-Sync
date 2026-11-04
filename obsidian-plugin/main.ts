@@ -54,8 +54,11 @@ export default class SpacedRepetitionPlugin extends Plugin {
     }
   }
 
-  chooseDeck(decks: Parameters<typeof openDeckSelectModal>[1]): Promise<DeckPickResult> {
-    return openDeckSelectModal(this.app, decks);
+  chooseDeck(
+    decks: Parameters<typeof openDeckSelectModal>[1],
+    lastDeck?: string | null,
+  ): Promise<DeckPickResult> {
+    return openDeckSelectModal(this.app, decks, lastDeck);
   }
 
   askDeckName(): Promise<string | null> {
@@ -92,7 +95,7 @@ export default class SpacedRepetitionPlugin extends Plugin {
         let decks = await fetchDecks(SERVER_URL, token);
 
         while (true) {
-          const choice = await this.chooseDeck(decks);
+          const choice = await this.chooseDeck(decks, savedDeck);
           if (choice === "cancelled") {
             new Notice("Синхронизация отменена.");
             return;

@@ -16,6 +16,20 @@ jobs:
     env:
       ENVIRONMENT: test
       DATABASE_URL: sqlite+aiosqlite:///:memory
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: spaced
+          POSTGRES_PASSWORD: spaced
+          POSTGRES_DB: spaced_repetition
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U spaced -d spaced_repetition"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -33,6 +47,11 @@ jobs:
 
       - name: Ruff check
         run: ruff check app tests
+
+      - name: Migrations on Postgres
+        run: alembic upgrade head
+        env:
+          DATABASE_URL: postgresql://spaced:spaced@localhost:5432/spaced_repetition
 
       - name: Pytest
         run: pytest -v --tb=short

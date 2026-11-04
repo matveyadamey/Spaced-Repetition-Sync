@@ -175,7 +175,7 @@ async def test_cmd_review_says_when_nothing_is_due(session, user_with_token, pat
     callback = make_callback("menu_review")
     await review.cmd_review(callback)
 
-    assert "На сегодня всё" in callback.message.answer.await_args.kwargs["text"]
+    assert "На сегодня всё" in callback.message.edit_text.await_args.args[0]
 
 
 @pytest.mark.asyncio

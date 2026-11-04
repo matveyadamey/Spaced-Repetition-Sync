@@ -70,7 +70,7 @@ async def test_rate_card_advances_and_finishes(session, user_with_token):
         await session.execute(select(Progress).where(Progress.card_id == card.id))
     ).scalar_one()
     assert progress.repetition == 1
-    assert progress.interval == 1
+    assert progress.interval == 4
 
 
 @pytest.mark.asyncio

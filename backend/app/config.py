@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,6 +30,8 @@ class Settings(BaseSettings):
         "https://github.com/matveyadamey/Spaced-Repetition-Sync#установка-через-brat"
     )
     max_request_body_bytes: int = 10 * 1024 * 1024
+    # Empty value means the server's local time
+    app_timezone: str = "Europe/Moscow"
     free_card_limit: int = 300
     pro_price_stars: int = 149
     # Telegram IDs through a comma: these accounts get Pro without payment
@@ -39,6 +43,16 @@ class Settings(BaseSettings):
     def _normalize_db_url(cls, value: object) -> object:
         if isinstance(value, str):
             return normalize_database_url(value)
+        return value
+
+    @field_validator("app_timezone")
+    @classmethod
+    def _validate_timezone(cls, value: str) -> str:
+        if value:
+            try:
+                ZoneInfo(value)
+            except Exception as exc:
+                raise ValueError(f"Unknown timezone: {value!r}") from exc
         return value
 
     @field_validator("free_access_telegram_ids")

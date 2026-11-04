@@ -175,7 +175,7 @@ async def process_export_deck(message: Message, state: FSMContext):
         logger.info("Deck exported: telegram_id=%s cards=%s", message.from_user.id, count)
         await message.answer_document(
             document,
-            caption=f"Экспорт завершён: {count} карт.\nРазделитель: `{DEFAULT_DELIMITER}`",
+            caption=f"Экспорт завершён. Карточек: {count}\nРазделитель: `{DEFAULT_DELIMITER}`",
             parse_mode="Markdown",
         )
 

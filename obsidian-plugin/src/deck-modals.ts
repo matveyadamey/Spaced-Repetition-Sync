@@ -14,6 +14,7 @@ export class DeckSelectModal extends Modal {
     app: App,
     private readonly decks: DeckInfo[],
     private readonly onResult: (result: DeckPickResult) => void,
+    private readonly lastDeck?: string | null,
   ) {
     super(app);
   }
@@ -42,6 +43,11 @@ export class DeckSelectModal extends Modal {
       btn.addEventListener("click", () => this.finish(result));
     };
 
+    const lastDeckExists =
+      this.lastDeck === null || this.decks.some((deck) => deck.name === this.lastDeck);
+    if (this.lastDeck !== undefined && lastDeckExists) {
+      addButton(`Как в прошлый раз: ${this.lastDeck ?? NO_DECK_LABEL}`, this.lastDeck);
+    }
     addButton(NO_DECK_LABEL, null);
     for (const deck of this.decks) {
       addButton(deck.name, deck.name);
@@ -176,9 +182,13 @@ export function openConfirmEmptySyncModal(app: App, notePath: string): Promise<b
   });
 }
 
-export function openDeckSelectModal(app: App, decks: DeckInfo[]): Promise<DeckPickResult> {
+export function openDeckSelectModal(
+  app: App,
+  decks: DeckInfo[],
+  lastDeck?: string | null,
+): Promise<DeckPickResult> {
   return new Promise((resolve) => {
-    new DeckSelectModal(app, decks, resolve).open();
+    new DeckSelectModal(app, decks, resolve, lastDeck).open();
   });
 }
 

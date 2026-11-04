@@ -3,6 +3,7 @@ from collections.abc import AsyncGenerator, Generator
 
 import pytest
 import pytest_asyncio
+from app.config import settings
 from app.database import Base, get_session
 from app.main import app
 from app.models.user import User
@@ -10,6 +11,9 @@ from app.services.token_service import generate_token, hash_token
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+
+# Tests compare review dates with date.today(), so they run in the machine's timezone.
+settings.app_timezone = ""
 
 
 @pytest.fixture(scope="session")
