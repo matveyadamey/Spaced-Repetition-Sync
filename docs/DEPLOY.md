@@ -53,7 +53,7 @@ Railway сам создаст `DATABASE_URL` в variables у сервиса Post
 ### Networking
 
 1. Сервис приложения → **Settings** → **Networking** → **Generate Domain**.
-2. Порт выберите 8000
+2. Укажите порт из лога запуска: строка `Uvicorn running on http://0.0.0.0:<порт>`. На Railway это обычно 8080. Если порт домена не совпадает, `/health` отвечает 502, хотя бот работает.
 2. Получите HTTPS URL вида:
 
 ```text
