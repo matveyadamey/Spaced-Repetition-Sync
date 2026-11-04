@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from app.models.card import Card
@@ -166,6 +166,7 @@ async def test_due_cards_preferred_over_new(session, user_with_token):
     ).scalar_one()
     due.repetition = 2
     due.interval = 3
+    due.last_reviewed_at = datetime.now(UTC)
     due.next_review = date.today() - timedelta(days=1)
     await session.commit()
 

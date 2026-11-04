@@ -82,9 +82,9 @@ def tokenize(text: str) -> list[Segment]:
     return segments
 
 
-def build_rich_message(text: str) -> InputRichMessage | None:
-    """Convert card text with formulas to a rich message; None if there is no LaTeX."""
-    if not contains_latex(text):
+def build_rich_message(text: str, *, force: bool = False) -> InputRichMessage | None:
+    """Convert card text to a rich message; None if there is no LaTeX and force is off."""
+    if not force and not contains_latex(text):
         return None
 
     blocks: list[InputRichBlockParagraph | InputRichBlockMathematicalExpression] = []

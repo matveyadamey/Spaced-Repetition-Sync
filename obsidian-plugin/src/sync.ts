@@ -135,6 +135,7 @@ export async function syncCards(
   sourceFile: string,
   deck: string | null,
   cards: ParsedCard[],
+  allowEmpty = false,
 ): Promise<SyncResult> {
   const base = serverUrl.replace(/\/+$/, "");
   const url = `${base}/api/v1/sync`;
@@ -144,6 +145,7 @@ export async function syncCards(
     body: JSON.stringify({
       source_file: sourceFile,
       deck,
+      allow_empty: allowEmpty,
       cards: cards.map((c) => ({
         question: c.question,
         answer: c.answer,
@@ -152,7 +154,7 @@ export async function syncCards(
     }),
   });
 
-  if (status === 400 || status === 402) {
+  if (status === 400 || status === 402 || status === 409) {
     const detail =
       typeof data === "object" && data && "detail" in data
         ? String((data as { detail: unknown }).detail)
@@ -183,12 +185,16 @@ export async function syncCards(
   };
 }
 
-export function formatSyncNotice(result: SyncResult): string {
+export function formatSyncNotice(result: SyncResult, skippedBlocks = 0): string {
+  const skipped = skippedBlocks
+    ? `\nПропущено: ${skippedBlocks} (нет «?» или пустой ответ)`
+    : "";
   return (
     "Синхронизация завершена.\n\n" +
     `Добавлено: ${result.added}\n` +
     `Обновлено: ${result.updated}\n` +
     `Удалено: ${result.deleted}\n` +
-    `Ошибок: ${result.errors?.length ?? 0}`
+    `Ошибок: ${result.errors?.length ?? 0}` +
+    skipped
   );
 }

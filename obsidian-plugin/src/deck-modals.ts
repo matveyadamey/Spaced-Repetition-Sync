@@ -125,6 +125,57 @@ export class DeckNameModal extends Modal {
   }
 }
 
+/** Asks before a sync that may delete every card of the note on the server. */
+export class ConfirmEmptySyncModal extends Modal {
+  private settled = false;
+
+  constructor(
+    app: App,
+    private readonly notePath: string,
+    private readonly onResult: (confirmed: boolean) => void,
+  ) {
+    super(app);
+  }
+
+  private finish(confirmed: boolean) {
+    if (this.settled) {
+      return;
+    }
+    this.settled = true;
+    this.close();
+    this.onResult(confirmed);
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "В заметке нет карточек" });
+    contentEl.createEl("p", {
+      text: `В «${this.notePath}» не найдено ни одной карточки. Если на сервере есть карточки из этой заметки, они будут удалены вместе с прогрессом. Проверьте разделитель в настройках плагина.`,
+    });
+
+    const actions = contentEl.createDiv({ cls: "spaced-rep-deck-name-actions" });
+    const cancelBtn = actions.createEl("button", { text: "Отмена", cls: "mod-cta" });
+    cancelBtn.addEventListener("click", () => this.finish(false));
+    const deleteBtn = actions.createEl("button", { text: "Удалить карточки", cls: "mod-warning" });
+    deleteBtn.addEventListener("click", () => this.finish(true));
+  }
+
+  onClose() {
+    this.contentEl.empty();
+    if (!this.settled) {
+      this.settled = true;
+      this.onResult(false);
+    }
+  }
+}
+
+export function openConfirmEmptySyncModal(app: App, notePath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    new ConfirmEmptySyncModal(app, notePath, resolve).open();
+  });
+}
+
 export function openDeckSelectModal(app: App, decks: DeckInfo[]): Promise<DeckPickResult> {
   return new Promise((resolve) => {
     new DeckSelectModal(app, decks, resolve).open();

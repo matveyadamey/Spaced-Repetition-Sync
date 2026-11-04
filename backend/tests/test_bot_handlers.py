@@ -15,7 +15,11 @@ from app.models.user import User
 from app.schemas.sync import SyncCardIn
 from app.services.deck_service import create_deck
 from app.services.notification_service import notify_first_sync
-from app.services.review_service import get_or_create_user, start_review_session
+from app.services.review_service import (
+    get_or_create_user,
+    rate_current_card,
+    start_review_session,
+)
 from app.services.sync_service import sync_cards
 from sqlalchemy import select
 
@@ -285,22 +289,21 @@ async def test_cmd_edit_card_deck_branches(session, monkeypatch, user_with_token
 
 
 @pytest.mark.asyncio
-async def test_onboarding_start_shows_token():
-    callback = make_callback("onboarding_start")
+async def test_onboarding_token_step_shows_token(session, monkeypatch):
+    patch_session(monkeypatch, session)
+    callback = make_callback("onboarding_token")
     state = make_state()
 
     with (
         patch.object(onboarding, "generate_token", return_value="test-token-123"),
         patch.object(onboarding, "hash_token", return_value="hashed-test"),
-        patch.object(onboarding, "get_or_create_user", new=AsyncMock()),
-        patch.object(onboarding, "AsyncSessionLocal", return_value=SessionManager(AsyncMock())),
     ):
-        await onboarding.onboarding_start_handler(callback, state)
+        await onboarding.onboarding_token_handler(callback, state)
 
     callback.answer.assert_awaited_once()
     callback.message.edit_text.assert_awaited_once()
     text = callback.message.edit_text.await_args.args[0]
-    assert "Шаг 1/3" in text
+    assert "Шаг 2/3" in text
     assert "test-token-123" in text
     state.set_state.assert_awaited()
 
@@ -329,15 +332,13 @@ async def test_onboarding_install_shows_instructions():
 
     text = callback.message.edit_text.await_args.args[0]
 
-    assert "Шаг 2/3" in text
+    assert "Шаг 1/3" in text
     assert "Установка плагина" in text
 
     assert "BRAT" in text
     assert "Add a beta plugin" in text
 
     assert "https://github.com/matveyadamey/Spaced-Repetition-Sync" in text
-
-    assert "Token" in text
 
     state.set_state.assert_awaited_once()
 
@@ -395,7 +396,7 @@ async def test_menu_install_opens_install_step():
     await onboarding.menu_install_handler(callback, state)
     callback.answer.assert_awaited_once()
     text = callback.message.edit_text.await_args.args[0]
-    assert "Установка плагина" in text or "Шаг 2" in text
+    assert "Установка плагина" in text
 
 
 @pytest.mark.asyncio
@@ -457,7 +458,7 @@ async def test_notify_first_sync_without_deck():
     bot.send_message.assert_awaited_once()
     args = bot.send_message.await_args.args
     text = args[1]
-    assert "1 карточек" in text
+    assert "1 карточку" in text
     assert "колоде" not in text
 
 
@@ -635,7 +636,12 @@ async def test_cmd_review_branches(session, monkeypatch, user_with_token):
 
 
 @pytest.mark.asyncio
-async def test_on_review_deck_callback_branches(monkeypatch):
+async def test_on_review_deck_callback_branches(session, monkeypatch, user_with_token):
+    patch_session(monkeypatch, session)
+    user, _ = user_with_token
+    await seed_cards(session, user, deck=None, source_file="a.md", questions=["Q?"])
+    rev_session = await start_review_session(session, user, deck_id=None)
+    await rate_current_card(session, rev_session, rev_session.card_ids[0], 5)
 
     callback = make_callback("revdeck:bad")
     await review.on_review_deck_callback(callback)
@@ -709,9 +715,9 @@ async def test_on_review_callback_show_and_invalid_cases(session, monkeypatch, u
     await review.on_review_callback(stale)
     assert "Сессия устарела" in stale.answer.await_args.args[0]
 
-    wrong_card = make_callback(f"review:{rev_session.session_id}:999999:show")
-    await review.on_review_callback(wrong_card)
-    assert "не актуальна" in wrong_card.answer.await_args.args[0]
+    deleted_card = make_callback(f"review:{rev_session.session_id}:999999:show")
+    await review.on_review_callback(deleted_card)
+    assert deleted_card.message.edit_text.await_args.args[0] == "Show?"
 
     show = make_callback(f"review:{rev_session.session_id}:{card.id}:show")
     await review.on_review_callback(show)

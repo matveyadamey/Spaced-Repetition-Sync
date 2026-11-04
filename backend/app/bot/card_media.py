@@ -6,9 +6,19 @@ import logging
 
 from aiogram.exceptions import TelegramBadRequest
 
-from app.services.latex_service import build_rich_message
+from app.services.latex_service import build_rich_message, contains_latex
 
 logger = logging.getLogger(__name__)
+
+TELEGRAM_TEXT_LIMIT = 4096
+RICH_MESSAGE_TEXT_LIMIT = 32768
+_TRUNCATED_NOTE = "\n\n… текст обрезан"
+
+
+def _truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - len(_TRUNCATED_NOTE)] + _TRUNCATED_NOTE
 
 
 def _is_callback_like(target) -> bool:
@@ -85,18 +95,19 @@ async def send_card_content(
     Send card question/answer.
 
     Plain text → edit_text / answer (keeps review UX).
-    With LaTeX → rich message rendered natively by Telegram; if Telegram rejects
+    With LaTeX or too long for a text message → rich message; if Telegram rejects
     it, the card is sent as plain text with the formula source visible.
     """
-    rich_message = build_rich_message(text)
-    if rich_message is not None:
+    if contains_latex(text) or len(text) > TELEGRAM_TEXT_LIMIT:
+        rich_message = build_rich_message(_truncate(text, RICH_MESSAGE_TEXT_LIMIT), force=True)
         try:
             await _send_rich_message(target, rich_message, reply_markup=reply_markup)
             return
         except TelegramBadRequest:
             logger.warning("Telegram rejected rich message; sending plain text", exc_info=True)
 
+    plain_text = _truncate(text, TELEGRAM_TEXT_LIMIT)
     if _is_callback_like(target):
-        await replace_message_text(target, text, reply_markup=reply_markup)
+        await replace_message_text(target, plain_text, reply_markup=reply_markup)
     else:
-        await _as_message(target).answer(text, reply_markup=reply_markup)
+        await _as_message(target).answer(plain_text, reply_markup=reply_markup)

@@ -27,16 +27,16 @@ router = Router()
 
 
 def _pro_text(user: User) -> str:
-    id_line = f"\n\nВаш Telegram ID: <code>{user.telegram_id}</code>"
+    footer = f"\n\nУсловия: /terms\nВаш Telegram ID: <code>{user.telegram_id}</code>"
     if has_free_access(user):
-        return "⭐ <b>Pro</b>\n\nУ вас бесплатный доступ к Pro: лимита на карточки нет." + id_line
+        return "⭐ <b>Pro</b>\n\nУ вас бесплатный доступ к Pro: лимита на карточки нет." + footer
 
     until = active_pro_until(user)
     if until is not None:
         return (
             f"⭐ <b>Pro активен до {until:%d.%m.%Y}</b>\n\n"
             "Лимита на карточки нет. Подписка продлевается автоматически каждые 30 дней, "
-            "отменить её можно в настройках Telegram, в разделе со звёздами." + id_line
+            "отменить её можно в настройках Telegram, в разделе со звёздами." + footer
         )
 
     return (
@@ -44,8 +44,8 @@ def _pro_text(user: User) -> str:
         f"Бесплатно: повторение, напоминания, формулы, экспорт и до {settings.free_card_limit} "
         "карточек.\n"
         "Pro: без лимита на карточки.\n\n"
-        f"Цена: {settings.pro_price_stars} ⭐ за 30 дней, подписка продлевается автоматически. "
-        "Условия: /terms" + id_line
+        f"Цена: {settings.pro_price_stars} ⭐ за 30 дней, подписка продлевается автоматически."
+        + footer
     )
 
 

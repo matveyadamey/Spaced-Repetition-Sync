@@ -22,6 +22,9 @@ class Progress(Base):
     ease_factor: Mapped[float] = mapped_column(Float, nullable=False, default=2.5)
     repetition: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     next_review: Mapped[date] = mapped_column(Date, nullable=False)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

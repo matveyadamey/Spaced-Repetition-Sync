@@ -154,9 +154,28 @@ def onboarding_token_kb(token: str) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    text="➡️ Как установить плагин", callback_data="onboarding_install"
+                    text="➡️ Как создавать карточки", callback_data="onboarding_card"
                 )
             ],
+            [
+                InlineKeyboardButton(
+                    text="🏠 Пропустить в главное меню", callback_data="onboarding_finish"
+                )
+            ],
+        ]
+    )
+
+
+def onboarding_token_exists_kb() -> InlineKeyboardMarkup:
+    """Клавиатура шага с токеном, когда токен уже выдан"""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="➡️ Как создавать карточки", callback_data="onboarding_card"
+                )
+            ],
+            [InlineKeyboardButton(text="🔑 Получить новый токен", callback_data="menu_token")],
             [
                 InlineKeyboardButton(
                     text="🏠 Пропустить в главное меню", callback_data="onboarding_finish"
@@ -181,11 +200,7 @@ def onboarding_install_kb() -> InlineKeyboardMarkup:
                     text="❓ Как установить BRAT", callback_data="onboarding_install_brat"
                 )
             ],
-            [
-                InlineKeyboardButton(
-                    text="➡️ Как создавать карточки", callback_data="onboarding_card"
-                )
-            ],
+            [InlineKeyboardButton(text="➡️ Получить токен", callback_data="onboarding_token")],
             [
                 InlineKeyboardButton(
                     text="🏠 Пропустить в главное меню", callback_data="onboarding_finish"
@@ -233,6 +248,15 @@ def onboarding_card_kb() -> InlineKeyboardMarkup:
 
 
 # --- КЛАВИАТУРЫ ТОКЕНА ---
+def token_confirm_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Да, выпустить новый", callback_data="token:confirm")],
+            [InlineKeyboardButton(text="Отмена", callback_data="back_to_main")],
+        ]
+    )
+
+
 def token_keyboard(token: str, back_callback: str = "back_to_main") -> InlineKeyboardMarkup:
     """Универсальная клавиатура для отображения токена с кнопкой копирования"""
     return InlineKeyboardMarkup(

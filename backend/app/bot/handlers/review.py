@@ -11,10 +11,13 @@ from app.bot.keyboards import (
     review_deck_keyboard,
 )
 from app.database import AsyncSessionLocal
+from app.models.card import Card
 from app.services.review_service import (
     get_active_session,
     get_current_card,
     get_or_create_user,
+    get_stats,
+    has_reviewed_cards,
     list_reviewable_decks,
     rate_current_card,
 )
@@ -33,10 +36,16 @@ async def cmd_review(callback: CallbackQuery) -> None:
     async with AsyncSessionLocal() as session:
         user = await get_or_create_user(session, callback.from_user.id)
         decks = await list_reviewable_decks(session, user)
+        stats = await get_stats(session, user)
 
     if not decks:
         await callback.message.answer(
-            text="Нет карточек для повторения.\n\nСинхронизируйте карточки из Obsidian или добавьте новые.",
+            text=(
+                "На сегодня всё: карточек для повторения нет."
+                if stats["total"]
+                else "Нет карточек для повторения.\n\n"
+                "Синхронизируйте карточки из Obsidian или добавьте новые."
+            ),
             reply_markup=back_to_main_kb(),
             parse_mode="HTML",
         )
@@ -68,6 +77,15 @@ async def on_review_deck_callback(callback: CallbackQuery) -> None:
         return
 
     await callback.answer()
+
+    async with AsyncSessionLocal() as session:
+        user = await get_or_create_user(session, callback.from_user.id)
+        has_reviewed = await has_reviewed_cards(session, user, deck_id)
+
+    # До первого повторения делить карточки по сложности ещё не на чем.
+    if not has_reviewed:
+        await _start_deck_review(callback, callback.from_user.id, deck_id)
+        return
 
     deck_token = "0" if deck_id is None else str(deck_id)
     kb = InlineKeyboardMarkup(
@@ -145,7 +163,20 @@ async def on_review_callback(callback: CallbackQuery) -> None:
             return
 
         current = await get_current_card(session, review_session)
-        if current is None or current.id != card_id:
+        if current is None:
+            await callback.answer()
+            await replace_message_text(
+                callback,
+                f"🎉 <b>Сессия завершена!</b>\n\nПовторено карточек: {review_session.reviewed_count}",
+                reply_markup=back_to_main_kb(),
+                parse_mode="HTML",
+            )
+            return
+        if current.id != card_id:
+            if await session.get(Card, card_id) is None:
+                await callback.answer()
+                await _send_question(callback, session_id, current)
+                return
             await callback.answer("Эта карточка уже не актуальна.", show_alert=True)
             return
 

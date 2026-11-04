@@ -139,6 +139,47 @@ var DeckNameModal = class extends import_obsidian.Modal {
     }
   }
 };
+var ConfirmEmptySyncModal = class extends import_obsidian.Modal {
+  constructor(app, notePath, onResult) {
+    super(app);
+    this.notePath = notePath;
+    this.onResult = onResult;
+    this.settled = false;
+  }
+  finish(confirmed) {
+    if (this.settled) {
+      return;
+    }
+    this.settled = true;
+    this.close();
+    this.onResult(confirmed);
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "\u0412 \u0437\u0430\u043C\u0435\u0442\u043A\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A" });
+    contentEl.createEl("p", {
+      text: `\u0412 \xAB${this.notePath}\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \u043D\u0438 \u043E\u0434\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438. \u0415\u0441\u043B\u0438 \u043D\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435 \u0435\u0441\u0442\u044C \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0438\u0437 \u044D\u0442\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0438, \u043E\u043D\u0438 \u0431\u0443\u0434\u0443\u0442 \u0443\u0434\u0430\u043B\u0435\u043D\u044B \u0432\u043C\u0435\u0441\u0442\u0435 \u0441 \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441\u043E\u043C. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0440\u0430\u0437\u0434\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u043F\u043B\u0430\u0433\u0438\u043D\u0430.`
+    });
+    const actions = contentEl.createDiv({ cls: "spaced-rep-deck-name-actions" });
+    const cancelBtn = actions.createEl("button", { text: "\u041E\u0442\u043C\u0435\u043D\u0430", cls: "mod-cta" });
+    cancelBtn.addEventListener("click", () => this.finish(false));
+    const deleteBtn = actions.createEl("button", { text: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438", cls: "mod-warning" });
+    deleteBtn.addEventListener("click", () => this.finish(true));
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.settled) {
+      this.settled = true;
+      this.onResult(false);
+    }
+  }
+};
+function openConfirmEmptySyncModal(app, notePath) {
+  return new Promise((resolve) => {
+    new ConfirmEmptySyncModal(app, notePath, resolve).open();
+  });
+}
 function openDeckSelectModal(app, decks) {
   return new Promise((resolve) => {
     new DeckSelectModal(app, decks, resolve).open();
@@ -151,36 +192,41 @@ function openDeckNameModal(app) {
 }
 
 // src/parser.ts
+function parseBlock(block, delimiter, sourceFile) {
+  let idx = block.indexOf(delimiter);
+  while (idx !== -1) {
+    const question = block.slice(0, idx).trim();
+    if (question.includes("?")) {
+      const answer = block.slice(idx + delimiter.length).trim();
+      return answer ? { question, answer, source_file: sourceFile } : null;
+    }
+    idx = block.indexOf(delimiter, idx + delimiter.length);
+  }
+  return null;
+}
+function splitBlocks(content) {
+  return content.split(/\n\s*\n+/).map((block) => block.trim()).filter(Boolean);
+}
 function parseCards(content, delimiter, sourceFile) {
   if (!delimiter) {
     return [];
   }
-  const blocks = content.split(/\n\s*\n+/);
   const cards = [];
-  for (const block of blocks) {
-    const trimmed = block.trim();
-    if (!trimmed) {
-      continue;
+  for (const block of splitBlocks(content)) {
+    const card = parseBlock(block, delimiter, sourceFile);
+    if (card) {
+      cards.push(card);
     }
-    const idx = trimmed.indexOf(delimiter);
-    if (idx === -1) {
-      continue;
-    }
-    const question = trimmed.slice(0, idx).trim();
-    const answer = trimmed.slice(idx + delimiter.length).trim();
-    if (!question || !answer) {
-      continue;
-    }
-    if (!question.includes("?")) {
-      continue;
-    }
-    cards.push({
-      question,
-      answer,
-      source_file: sourceFile
-    });
   }
   return cards;
+}
+function countSkippedBlocks(content, delimiter) {
+  if (!delimiter) {
+    return 0;
+  }
+  return splitBlocks(content).filter(
+    (block) => block.includes(delimiter) && !parseBlock(block, delimiter, "")
+  ).length;
 }
 function dedupeByQuestion(cards) {
   const seen = /* @__PURE__ */ new Set();
@@ -287,7 +333,7 @@ async function createDeck(serverUrl, token, name) {
     name: String(data.name)
   };
 }
-async function syncCards(serverUrl, token, sourceFile, deck, cards) {
+async function syncCards(serverUrl, token, sourceFile, deck, cards, allowEmpty = false) {
   const base = serverUrl.replace(/\/+$/, "");
   const url = `${base}/api/v1/sync`;
   const { status, data } = await requestJson(url, token, {
@@ -295,6 +341,7 @@ async function syncCards(serverUrl, token, sourceFile, deck, cards) {
     body: JSON.stringify({
       source_file: sourceFile,
       deck,
+      allow_empty: allowEmpty,
       cards: cards.map((c) => ({
         question: c.question,
         answer: c.answer,
@@ -302,7 +349,7 @@ async function syncCards(serverUrl, token, sourceFile, deck, cards) {
       }))
     })
   });
-  if (status === 400 || status === 402) {
+  if (status === 400 || status === 402 || status === 409) {
     const detail = typeof data === "object" && data && "detail" in data ? String(data.detail) : "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438.";
     throw new SyncError(detail, "validation");
   }
@@ -320,20 +367,23 @@ async function syncCards(serverUrl, token, sourceFile, deck, cards) {
     errors: Array.isArray(result.errors) ? result.errors : []
   };
 }
-function formatSyncNotice(result) {
+function formatSyncNotice(result, skippedBlocks = 0) {
+  const skipped = skippedBlocks ? `
+\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E: ${skippedBlocks} (\u043D\u0435\u0442 \xAB?\xBB \u0438\u043B\u0438 \u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442)` : "";
   return `\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0430.
 
 \u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E: ${result.added}
 \u041E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u043E: ${result.updated}
 \u0423\u0434\u0430\u043B\u0435\u043D\u043E: ${result.deleted}
-\u041E\u0448\u0438\u0431\u043E\u043A: ${result.errors?.length ?? 0}`;
+\u041E\u0448\u0438\u0431\u043E\u043A: ${result.errors?.length ?? 0}` + skipped;
 }
 
 // main.ts
 var DEFAULT_SETTINGS = {
   token: "",
   delimiter: "::",
-  autoSyncOnStartup: false
+  autoSyncOnStartup: false,
+  noteDecks: {}
 };
 var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
   constructor() {
@@ -376,37 +426,59 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
     }
     try {
       const token = this.settings.token.trim();
-      new import_obsidian3.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
-      let decks = await fetchDecks(SERVER_URL, token);
+      const savedDeck = this.settings.noteDecks[active.path];
       let deckName = null;
-      while (true) {
-        const choice = await this.chooseDeck(decks);
-        if (choice === "cancelled") {
-          new import_obsidian3.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
+      if (fromStartup) {
+        if (savedDeck === void 0) {
           return;
         }
-        if (choice === "add") {
-          const newName = await this.askDeckName();
-          if (!newName) {
-            continue;
+        deckName = savedDeck;
+      } else {
+        new import_obsidian3.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
+        let decks = await fetchDecks(SERVER_URL, token);
+        while (true) {
+          const choice = await this.chooseDeck(decks);
+          if (choice === "cancelled") {
+            new import_obsidian3.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
+            return;
           }
-          const created = await createDeck(SERVER_URL, token, newName);
-          new import_obsidian3.Notice(`\u041A\u043E\u043B\u043E\u0434\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0430: ${created.name}`);
-          decks = await fetchDecks(SERVER_URL, token);
-          deckName = created.name;
+          if (choice === "add") {
+            const newName = await this.askDeckName();
+            if (!newName) {
+              continue;
+            }
+            const created = await createDeck(SERVER_URL, token, newName);
+            new import_obsidian3.Notice(`\u041A\u043E\u043B\u043E\u0434\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0430: ${created.name}`);
+            decks = await fetchDecks(SERVER_URL, token);
+            deckName = created.name;
+            break;
+          }
+          deckName = choice;
           break;
         }
-        deckName = choice;
-        break;
       }
       const content = await this.app.vault.read(active);
       const cards = dedupeByQuestion(
         parseCards(content, this.settings.delimiter, active.path)
       );
+      let allowEmpty = false;
+      if (cards.length === 0) {
+        if (fromStartup) {
+          return;
+        }
+        allowEmpty = await openConfirmEmptySyncModal(this.app, active.path);
+        if (!allowEmpty) {
+          new import_obsidian3.Notice("\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u0430.");
+          return;
+        }
+      }
       const deckLabel = deckName ?? NO_DECK_LABEL;
       new import_obsidian3.Notice(`\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 ${cards.length} \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \xAB${deckLabel}\xBB\u2026`);
-      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards);
-      new import_obsidian3.Notice(formatSyncNotice(result), 1e4);
+      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards, allowEmpty);
+      this.settings.noteDecks[active.path] = deckName;
+      await this.saveSettings();
+      const skipped = countSkippedBlocks(content, this.settings.delimiter);
+      new import_obsidian3.Notice(formatSyncNotice(result, skipped), 1e4);
     } catch (error) {
       if (error instanceof SyncError) {
         new import_obsidian3.Notice(error.message, 1e4);
@@ -433,7 +505,7 @@ var SpacedRepetitionSettingTab = class extends import_obsidian3.PluginSettingTab
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h2", { text: "Spaced Repetition Sync" });
-    new import_obsidian3.Setting(containerEl).setName("Token").setDesc("\u0422\u043E\u043A\u0435\u043D \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u0438 \u0438\u0437 Telegram-\u0431\u043E\u0442\u0430 (/token)").addText(
+    new import_obsidian3.Setting(containerEl).setName("Token").setDesc("\u0422\u043E\u043A\u0435\u043D \u0438\u0437 Telegram-\u0431\u043E\u0442\u0430: \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u0442\u043E\u043A\u0435\u043D\xBB").addText(
       (text) => text.setPlaceholder("\u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0442\u043E\u043A\u0435\u043D").setValue(this.plugin.settings.token).onChange(async (value) => {
         this.plugin.settings.token = value.trim();
         await this.plugin.saveSettings();

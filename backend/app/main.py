@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from aiogram import Bot, Dispatcher
+from aiogram.types import BotCommand
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -19,11 +20,25 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+BOT_COMMANDS = [
+    BotCommand(command="start", description="Начать работу с ботом"),
+    BotCommand(command="pro", description="Подписка Pro"),
+    BotCommand(command="help", description="Инструкция по настройке"),
+    BotCommand(command="terms", description="Условия подписки"),
+    BotCommand(command="paysupport", description="Вопросы по оплате"),
+]
+
+
 async def run_bot(bot: Bot) -> None:
     dp = Dispatcher()
     dp.include_router(handlers_router)
 
     start_scheduler(bot)
+
+    try:
+        await bot.set_my_commands(BOT_COMMANDS)
+    except Exception:
+        logger.warning("Could not set bot commands", exc_info=True)
 
     logger.info("Starting Telegram bot (long polling)")
     try:

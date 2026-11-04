@@ -239,6 +239,18 @@ async def test_pro_screen_for_free_list_has_no_invoice(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["none", "paid", "free_list"])
+async def test_pro_screen_always_links_terms(session, user_with_token, monkeypatch, status):
+    user, _ = user_with_token
+    if status == "paid":
+        user.pro_until = in_days(5)
+    elif status == "free_list":
+        monkeypatch.setattr(settings, "free_access_telegram_ids", str(user.telegram_id))
+
+    assert "/terms" in pro._pro_text(user)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("payload", "currency", "amount", "expected"),
     [

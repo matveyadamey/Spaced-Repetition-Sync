@@ -7,6 +7,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from app.bot.keyboards import (
     back_to_main_kb,
     reset_confirm_keyboard,
+    token_confirm_kb,
     token_keyboard,
 )
 from app.database import AsyncSessionLocal
@@ -20,10 +21,35 @@ router = Router()
 
 @router.callback_query(F.data == "menu_token")
 async def cmd_token(callback: CallbackQuery) -> None:
-    """Генерация нового токена"""
+    """Новый токен: если токен уже есть, сначала спрашиваем подтверждение"""
     if callback.from_user is None:
         return
     await callback.answer()
+    async with AsyncSessionLocal() as session:
+        user = await get_or_create_user(session, callback.from_user.id)
+        has_token = user.token_hash is not None
+
+    if has_token:
+        await callback.message.edit_text(
+            text=(
+                "<b>🔑 Новый токен</b>\n\n"
+                "Текущий токен сразу перестанет работать, и плагин Obsidian "
+                "надо будет настроить заново. Выпустить новый?"
+            ),
+            reply_markup=token_confirm_kb(),
+            parse_mode="HTML",
+        )
+        return
+    await _issue_token(callback)
+
+
+@router.callback_query(F.data == "token:confirm")
+async def on_token_confirm(callback: CallbackQuery) -> None:
+    await callback.answer()
+    await _issue_token(callback)
+
+
+async def _issue_token(callback: CallbackQuery) -> None:
     token = generate_token()
     token_hash = hash_token(token)
     async with AsyncSessionLocal() as session:

@@ -1,13 +1,16 @@
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
+from html import escape
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import extract, func, select, update
+from sqlalchemy import extract, func, or_, select, update
 
 from app.config import settings
 from app.database import AsyncSessionLocal
+from app.models.card import Card
+from app.models.progress import Progress
 from app.models.review_session import ReviewSession
 from app.models.user import User
 
@@ -21,8 +24,17 @@ logging.getLogger("apscheduler").setLevel(logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 
-async def get_users_to_notify() -> dict[int, int]:
-    query = (
+def users_to_notify_query():
+    has_cards_to_review = (
+        select(Card.id)
+        .join(Progress, Progress.card_id == Card.id)
+        .where(
+            Card.user_id == User.id,
+            or_(Progress.next_review <= date.today(), Progress.last_reviewed_at.is_(None)),
+        )
+        .exists()
+    )
+    return (
         select(
             User.telegram_id.label("telegram_id"),
             (
@@ -35,7 +47,7 @@ async def get_users_to_notify() -> dict[int, int]:
         )
         .select_from(User)
         .outerjoin(ReviewSession, User.id == ReviewSession.user_id)
-        .where(User.allow_notifications)
+        .where(User.allow_notifications, has_cards_to_review)
         .group_by(User.id, User.telegram_id)
         .having(
             func.now() - func.coalesce(func.max(ReviewSession.created_at), User.created_at)
@@ -43,8 +55,10 @@ async def get_users_to_notify() -> dict[int, int]:
         )
     )
 
+
+async def get_users_to_notify() -> dict[int, int]:
     async with AsyncSessionLocal() as session:
-        result = await session.execute(query)
+        result = await session.execute(users_to_notify_query())
         return {row.telegram_id: int(row.delta_hours) for row in result}
 
 
@@ -73,7 +87,7 @@ async def send_notifications(bot: Bot):
                 parse_mode="HTML",
             )
         except Exception as e:
-            print(f"Не удалось отправить уведомление пользователю {telegram_id}: {e}")
+            logger.warning("Failed to send reminder to telegram_id=%s: %s", telegram_id, e)
 
 
 # --- УВЕДОМЛЕНИЕ О ЛИМИТЕ КАРТОЧЕК ---
@@ -95,14 +109,22 @@ async def notify_card_limit(bot: Bot, telegram_id: int, limit: int) -> None:
         logger.warning("Failed to send card limit notice to telegram_id=%s: %s", telegram_id, e)
 
 
+def _cards_word(count: int) -> str:
+    if count % 10 == 1 and count % 100 != 11:
+        return "карточку"
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return "карточки"
+    return "карточек"
+
+
 # --- УВЕДОМЛЕНИЕ О ПЕРВОМ SYNC ---
 async def notify_first_sync(
     bot: Bot, telegram_id: int, cards_count: int, deck_name: str | None = None
 ):
     """Отправляет поздравление после первого успешного sync."""
-    deck_text = f" в колоде «{deck_name}»" if deck_name else ""
+    deck_text = f" в колоде «{escape(deck_name)}»" if deck_name else ""
     text = (
-        f"🎉 <b>Отлично! Получено {cards_count} карточек{deck_text}.</b>\n\n"
+        f"🎉 <b>Отлично! Получено {cards_count} {_cards_word(cards_count)}{deck_text}.</b>\n\n"
         "Ваша первая синхронизация прошла успешно. Теперь вы можете начать повторение."
     )
 

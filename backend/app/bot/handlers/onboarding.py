@@ -11,6 +11,7 @@ from app.bot.keyboards import (
     onboarding_install_brat_kb,
     onboarding_install_kb,
     onboarding_start_kb,
+    onboarding_token_exists_kb,
     onboarding_token_kb,
 )
 from app.database import AsyncSessionLocal
@@ -38,39 +39,48 @@ async def show_onboarding_welcome(target: Message | CallbackQuery, state: FSMCon
 
 
 async def show_onboarding_token(target: Message | CallbackQuery, state: FSMContext, user_id: int):
-    """Шаг 1: получение токена с кнопкой копирования"""
-    token = generate_token()
-    token_hash = hash_token(token)
-
+    """Шаг 2: получение токена с кнопкой копирования"""
     async with AsyncSessionLocal() as session:
         user = await get_or_create_user(session, user_id)
-        user.token_hash = token_hash
-        await session.commit()
+        # Повторный онбординг не должен отключать плагин, который уже настроен.
+        if user.token_hash is not None:
+            token = None
+        else:
+            token = generate_token()
+            user.token_hash = hash_token(token)
+            await session.commit()
+            logger.info("Onboarding token generated for telegram_id=%s", user_id)
 
-    logger.info("Onboarding token generated for telegram_id=%s", user_id)
-
-    text = (
-        "🔑 <b>Шаг 1/3: Получите токен</b>\n\n"
-        f"Ваш токен:\n<code>{token}</code>\n\n"
-        "Нажмите «📋 Скопировать токен» и вставьте в настройки плагина Obsidian.\n\n"
-        "💡 Если потеряете токен — просто сгенерируйте новый в главном меню. "
-        "Старый автоматически перестанет работать."
-    )
+    if token is None:
+        text = (
+            "🔑 <b>Шаг 2/3: Токен уже выдан</b>\n\n"
+            "Ваш токен работает, менять его не нужно. "
+            "Если вы его потеряли, получите новый: старый тогда перестанет работать."
+        )
+        keyboard = onboarding_token_exists_kb()
+    else:
+        text = (
+            "🔑 <b>Шаг 2/3: Получите токен</b>\n\n"
+            f"Ваш токен:\n<code>{token}</code>\n\n"
+            "Нажмите «📋 Скопировать токен» и вставьте его в поле <b>Token</b> "
+            "в настройках плагина.\n\n"
+            "💡 Если потеряете токен — просто сгенерируйте новый в главном меню. "
+            "Старый автоматически перестанет работать."
+        )
+        keyboard = onboarding_token_kb(token)
 
     if hasattr(target, "message") and hasattr(target.message, "edit_text"):
-        await target.message.edit_text(
-            text, reply_markup=onboarding_token_kb(token), parse_mode="HTML"
-        )
+        await target.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
     else:
-        await target.answer(text, reply_markup=onboarding_token_kb(token), parse_mode="HTML")
+        await target.answer(text, reply_markup=keyboard, parse_mode="HTML")
 
     await state.set_state(OnboardingStates.token_step)
 
 
 async def show_onboarding_install(target: Message | CallbackQuery, state: FSMContext):
-    """Шаг 2: установка плагина ("""
+    """Шаг 1: установка плагина"""
     text = (
-        "<b>Шаг 2/3: Установка плагина в Obsidian</b>\n\n"
+        "<b>Шаг 1/3: Установка плагина в Obsidian</b>\n\n"
         "1. Скачайте и установите Obsidian\n"
         "2. Установите плагин <b>BRAT</b>(по кнопке ниже инструкция по установке)\n"
         "3. Вернитесь на основной экран Obsidian. На боковой панели нажмите на появившийся значок BRAT — откроется меню.\n"
@@ -78,8 +88,7 @@ async def show_onboarding_install(target: Message | CallbackQuery, state: FSMCon
         "5. В поле <b>Repository</b> Вставьте ссылку на репозиторий:\n"
         "<code>https://github.com/matveyadamey/Spaced-Repetition-Sync</code>\n"
         "6. В Select a version выберите latest. Нажмите Add plugin. Плагин установится.\n"
-        "7. Откройте настройки → Сторонние плагины → Spaced Repetition Sync и включите его \n"
-        "8. Вставьте токен в поле <b>Token</b>"
+        "7. Откройте настройки → Сторонние плагины → Spaced Repetition Sync и включите его"
     )
 
     if hasattr(target, "message") and hasattr(target.message, "edit_text"):
@@ -152,6 +161,13 @@ async def finish_onboarding(target: Message | CallbackQuery, state: FSMContext):
 @router.callback_query(F.data == "onboarding_start")
 async def onboarding_start_handler(callback: CallbackQuery, state: FSMContext):
     """Пользователь нажал 'Начать настройку'"""
+    await callback.answer()
+    await show_onboarding_install(callback, state)
+
+
+@router.callback_query(F.data == "onboarding_token")
+async def onboarding_token_handler(callback: CallbackQuery, state: FSMContext):
+    """Пользователь нажал 'Получить токен'"""
     await callback.answer()
     if callback.from_user is None:
         return

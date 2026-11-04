@@ -3,11 +3,12 @@ import { App, Notice, Plugin, PluginSettingTab, Setting, TFile } from "obsidian"
 import { SERVER_URL } from "./src/config";
 import {
   NO_DECK_LABEL,
+  openConfirmEmptySyncModal,
   openDeckNameModal,
   openDeckSelectModal,
   type DeckPickResult,
 } from "./src/deck-modals";
-import { dedupeByQuestion, parseCards } from "./src/parser";
+import { countSkippedBlocks, dedupeByQuestion, parseCards } from "./src/parser";
 import {
   SyncError,
   createDeck,
@@ -20,12 +21,14 @@ interface SpacedRepetitionSettings {
   token: string;
   delimiter: string;
   autoSyncOnStartup: boolean;
+  noteDecks: Record<string, string | null>;
 }
 
 const DEFAULT_SETTINGS: SpacedRepetitionSettings = {
   token: "",
   delimiter: "::",
   autoSyncOnStartup: false,
+  noteDecks: {},
 };
 
 export default class SpacedRepetitionPlugin extends Plugin {
@@ -75,29 +78,39 @@ export default class SpacedRepetitionPlugin extends Plugin {
 
     try {
       const token = this.settings.token.trim();
-      new Notice("Загрузка списка колод…");
-      let decks = await fetchDecks(SERVER_URL, token);
-
+      const savedDeck = this.settings.noteDecks[active.path];
       let deckName: string | null = null;
-      while (true) {
-        const choice = await this.chooseDeck(decks);
-        if (choice === "cancelled") {
-          new Notice("Синхронизация отменена.");
+
+      if (fromStartup) {
+        // Автосинхронизация не открывает окна: заметку без сохранённой колоды пропускаем.
+        if (savedDeck === undefined) {
           return;
         }
-        if (choice === "add") {
-          const newName = await this.askDeckName();
-          if (!newName) {
-            continue;
+        deckName = savedDeck;
+      } else {
+        new Notice("Загрузка списка колод…");
+        let decks = await fetchDecks(SERVER_URL, token);
+
+        while (true) {
+          const choice = await this.chooseDeck(decks);
+          if (choice === "cancelled") {
+            new Notice("Синхронизация отменена.");
+            return;
           }
-          const created = await createDeck(SERVER_URL, token, newName);
-          new Notice(`Колода создана: ${created.name}`);
-          decks = await fetchDecks(SERVER_URL, token);
-          deckName = created.name;
+          if (choice === "add") {
+            const newName = await this.askDeckName();
+            if (!newName) {
+              continue;
+            }
+            const created = await createDeck(SERVER_URL, token, newName);
+            new Notice(`Колода создана: ${created.name}`);
+            decks = await fetchDecks(SERVER_URL, token);
+            deckName = created.name;
+            break;
+          }
+          deckName = choice;
           break;
         }
-        deckName = choice;
-        break;
       }
 
       const content = await this.app.vault.read(active);
@@ -105,11 +118,26 @@ export default class SpacedRepetitionPlugin extends Plugin {
         parseCards(content, this.settings.delimiter, active.path),
       );
 
+      let allowEmpty = false;
+      if (cards.length === 0) {
+        if (fromStartup) {
+          return;
+        }
+        allowEmpty = await openConfirmEmptySyncModal(this.app, active.path);
+        if (!allowEmpty) {
+          new Notice("Синхронизация отменена.");
+          return;
+        }
+      }
+
       const deckLabel = deckName ?? NO_DECK_LABEL;
       new Notice(`Отправка ${cards.length} карточек в «${deckLabel}»…`);
 
-      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards);
-      new Notice(formatSyncNotice(result), 10000);
+      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards, allowEmpty);
+      this.settings.noteDecks[active.path] = deckName;
+      await this.saveSettings();
+      const skipped = countSkippedBlocks(content, this.settings.delimiter);
+      new Notice(formatSyncNotice(result, skipped), 10000);
     } catch (error) {
       if (error instanceof SyncError) {
         new Notice(error.message, 10000);
@@ -145,7 +173,7 @@ class SpacedRepetitionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Token")
-      .setDesc("Токен авторизации из Telegram-бота (/token)")
+      .setDesc("Токен из Telegram-бота: кнопка «Получить новый токен»")
       .addText((text) =>
         text
           .setPlaceholder("Вставьте токен")

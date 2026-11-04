@@ -42,53 +42,26 @@ def _deck_filter(deck_id: int | None):
 
 
 async def list_reviewable_decks(session: AsyncSession, user: User) -> list[tuple[int | None, str]]:
-    """Return decks for /review picker: все колоды пользователя + «без колоды», если там есть карточки."""
+    """Return decks for /review picker: колоды, где сегодня есть что повторять."""
     today = date.today()
+    is_ready = or_(Progress.next_review <= today, Progress.last_reviewed_at.is_(None))
 
-    # Named decks that have due or new cards.
     named_ready = await session.execute(
         select(Card.deck_id, Deck.name)
         .join(Deck, Deck.id == Card.deck_id)
         .join(Progress, Progress.card_id == Card.id)
-        .where(
-            Card.user_id == user.id,
-            Card.deck_id.is_not(None),
-            or_(Progress.next_review <= today, Progress.repetition == 0),
-        )
+        .where(Card.user_id == user.id, Card.deck_id.is_not(None), is_ready)
         .distinct()
     )
-    items: list[tuple[int | None, str]] = []
-    seen: set[int | None] = set()
-    for deck_id, deck_name in named_ready.all():
-        if deck_id in seen:
-            continue
-        seen.add(deck_id)
-        items.append((deck_id, deck_name))
+    items: list[tuple[int | None, str]] = [
+        (deck_id, deck_name) for deck_id, deck_name in named_ready.all()
+    ]
 
-    # Also include every named deck that has at least one card (even if not due yet),
-    # so a deck with cards always appears after sync.
-    named_with_cards = await session.execute(
-        select(Card.deck_id, Deck.name)
-        .join(Deck, Deck.id == Card.deck_id)
-        .where(Card.user_id == user.id, Card.deck_id.is_not(None))
-        .distinct()
-    )
-    for deck_id, deck_name in named_with_cards.all():
-        if deck_id in seen:
-            continue
-        seen.add(deck_id)
-        items.append((deck_id, deck_name))
-
-    # «без колоды» — если есть due/new карточки без колоды
     no_deck_ready = await session.scalar(
         select(func.count())
         .select_from(Card)
         .join(Progress, Progress.card_id == Card.id)
-        .where(
-            Card.user_id == user.id,
-            Card.deck_id.is_(None),
-            or_(Progress.next_review <= today, Progress.repetition == 0),
-        )
+        .where(Card.user_id == user.id, Card.deck_id.is_(None), is_ready)
     )
     if no_deck_ready:
         items.append((None, NO_DECK_LABEL))
@@ -102,16 +75,16 @@ async def start_review_session(
     user: User,
     *,
     deck_id: int | None = None,
-    difficulty: int = 3,  # 1: легкие, 2: легкие+средние, 3: все
+    difficulty: int = 3,  # 1: с оценкой «Легко», 2: «Легко» и «Средне», 3: все
 ) -> ReviewSession | None:
     today = date.today()
     deck_clause = _deck_filter(deck_id)
 
     if difficulty == 1:
-        due_q_filter = Progress.q == 1
+        due_q_filter = Progress.q == 5
         include_new_cards = False
     elif difficulty == 2:
-        due_q_filter = Progress.q.in_([1, 3])
+        due_q_filter = Progress.q.in_([3, 5])
         include_new_cards = False
     else:  # 3 - "все"
         due_q_filter = Progress.q.in_([1, 3, 5])
@@ -123,7 +96,7 @@ async def start_review_session(
         .where(
             Card.user_id == user.id,
             Progress.next_review <= today,
-            Progress.repetition > 0,
+            Progress.last_reviewed_at.is_not(None),
             deck_clause,
             due_q_filter,
         )
@@ -135,7 +108,7 @@ async def start_review_session(
         new_result = await session.execute(
             select(Card.id)
             .join(Progress, Progress.card_id == Card.id)
-            .where(Card.user_id == user.id, Progress.repetition == 0, deck_clause)
+            .where(Card.user_id == user.id, Progress.last_reviewed_at.is_(None), deck_clause)
             .order_by(Card.id.asc())
             .limit(settings.max_new_cards_per_session)
         )
@@ -173,14 +146,41 @@ async def get_active_session(
     return result.scalar_one_or_none()
 
 
-async def get_current_card(session: AsyncSession, review_session: ReviewSession) -> Card | None:
-    if review_session.current_index >= len(review_session.card_ids):
-        return None
-    card_id = review_session.card_ids[review_session.current_index]
-    result = await session.execute(
-        select(Card).options(selectinload(Card.progress)).where(Card.id == card_id)
+async def has_reviewed_cards(session: AsyncSession, user: User, deck_id: int | None) -> bool:
+    """Есть ли в колоде карточки, которые уже повторяли хотя бы раз."""
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Card)
+        .join(Progress, Progress.card_id == Card.id)
+        .where(
+            Card.user_id == user.id,
+            Progress.last_reviewed_at.is_not(None),
+            _deck_filter(deck_id),
+        )
     )
-    return result.scalar_one_or_none()
+    return bool(count)
+
+
+async def get_current_card(session: AsyncSession, review_session: ReviewSession) -> Card | None:
+    """Return the current card, skipping cards deleted by a sync during the session."""
+    start_index = review_session.current_index
+    card = None
+    while review_session.current_index < len(review_session.card_ids):
+        card_id = review_session.card_ids[review_session.current_index]
+        result = await session.execute(
+            select(Card).options(selectinload(Card.progress)).where(Card.id == card_id)
+        )
+        card = result.scalar_one_or_none()
+        if card is not None:
+            break
+        review_session.current_index += 1
+
+    if review_session.current_index != start_index:
+        if card is None:
+            review_session.is_active = False
+            review_session.finished_at = datetime.now(UTC)
+        await session.commit()
+    return card
 
 
 async def rate_current_card(
@@ -213,6 +213,7 @@ async def rate_current_card(
     progress.ease_factor = sm2.ease_factor
     progress.repetition = sm2.repetition
     progress.next_review = sm2.next_review
+    progress.last_reviewed_at = datetime.now(UTC)
     progress.updated_at = datetime.now(UTC)
 
     review_session.current_index += 1
@@ -250,13 +251,7 @@ async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]
         .join(Progress, Progress.card_id == Card.id)
         .where(
             Card.user_id == user.id,
-            Progress.updated_at >= start_of_day,
-            ~(
-                (Progress.repetition == 0)
-                & (Progress.ease_factor == 2.5)
-                & (Progress.interval == 1)
-                & (Progress.next_review == today)
-            ),
+            Progress.last_reviewed_at >= start_of_day,
         )
     )
     reviewed_today = reviewed_today or 0
@@ -286,6 +281,8 @@ async def reset_progress(session: AsyncSession, user: User) -> int:
     )
     rows = list(result.scalars().all())
     for progress in rows:
+        progress.q = 1
+        progress.last_reviewed_at = None
         progress.interval = 1
         progress.ease_factor = 2.5
         progress.repetition = 0

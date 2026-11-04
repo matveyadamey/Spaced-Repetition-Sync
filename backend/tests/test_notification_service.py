@@ -109,7 +109,7 @@ async def test_send_notifications_success():
 
 
 @pytest.mark.asyncio
-async def test_send_notifications_handles_exceptions(capfd):
+async def test_send_notifications_handles_exceptions(caplog):
     bot = AsyncMock()
     bot.send_message.side_effect = Exception("Send failed")
 
@@ -120,8 +120,7 @@ async def test_send_notifications_handles_exceptions(capfd):
 
         await send_notifications(bot)
 
-        captured = capfd.readouterr()
-        assert "Не удалось отправить уведомление пользователю 111" in captured.out
+        assert "telegram_id=111" in caplog.text
 
 
 # ==========================================

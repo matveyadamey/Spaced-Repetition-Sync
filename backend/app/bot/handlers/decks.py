@@ -1,4 +1,5 @@
 import logging
+from html import escape
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -49,7 +50,7 @@ async def cmd_decks_list(callback: CallbackQuery):
 
     if len(decks) > 0:
         await callback.message.edit_text(
-            text=f"<b>Ваши колоды:</b>\n{decks}",
+            text=f"<b>Ваши колоды:</b>\n{escape(decks)}",
             reply_markup=back_to_decks_kb(),
             parse_mode="HTML",
         )
@@ -74,7 +75,7 @@ async def prompt_add_deck(callback: CallbackQuery, state: FSMContext):
     await state.set_state(DeckManagementStates.waiting_for_add_name)
 
 
-@router.message(DeckManagementStates.waiting_for_add_name)
+@router.message(DeckManagementStates.waiting_for_add_name, F.text)
 async def process_add_deck(message: Message, state: FSMContext):
     if message.from_user is None:
         return
@@ -94,7 +95,7 @@ async def process_add_deck(message: Message, state: FSMContext):
             return
 
     logger.info("Deck added: telegram_id=%s deck=%s", message.from_user.id, deck.name)
-    await message.answer(f"Колода <b>{deck.name}</b> успешно создана!", parse_mode="HTML")
+    await message.answer(f"Колода <b>{escape(deck.name)}</b> успешно создана!", parse_mode="HTML")
     await state.clear()
     await message.answer(
         "<b>Управление колодами</b>\nВыберите действие:",
@@ -116,7 +117,7 @@ async def prompt_delete_deck(callback: CallbackQuery, state: FSMContext):
     await state.set_state(DeckManagementStates.waiting_for_delete_name)
 
 
-@router.message(DeckManagementStates.waiting_for_delete_name)
+@router.message(DeckManagementStates.waiting_for_delete_name, F.text)
 async def process_delete_deck(message: Message, state: FSMContext):
     if message.from_user is None:
         return
@@ -130,7 +131,7 @@ async def process_delete_deck(message: Message, state: FSMContext):
             return
     logger.info("Deck deleted: telegram_id=%s deck=%s", message.from_user.id, name)
     await message.answer(
-        f"Колода <b>{name}</b> удалена. Карточки из неё перемещены в «{NO_DECK_LABEL}».",
+        f"Колода <b>{escape(name)}</b> удалена. Карточки из неё перемещены в «{NO_DECK_LABEL}».",
         parse_mode="HTML",
     )
     await state.clear()
@@ -154,7 +155,7 @@ async def prompt_export_deck(callback: CallbackQuery, state: FSMContext):
     await state.set_state(DeckManagementStates.waiting_for_export_name)
 
 
-@router.message(DeckManagementStates.waiting_for_export_name)
+@router.message(DeckManagementStates.waiting_for_export_name, F.text)
 async def process_export_deck(message: Message, state: FSMContext):
     if message.from_user is None:
         return
@@ -199,7 +200,7 @@ async def prompt_edit_card_deck(callback: CallbackQuery, state: FSMContext):
     await state.set_state(DeckManagementStates.waiting_for_edit_question)
 
 
-@router.message(DeckManagementStates.waiting_for_edit_question)
+@router.message(DeckManagementStates.waiting_for_edit_question, F.text)
 async def process_edit_card_deck(message: Message, state: FSMContext):
     if message.from_user is None:
         return
@@ -214,7 +215,7 @@ async def process_edit_card_deck(message: Message, state: FSMContext):
         keyboard = edit_card_deck_keyboard(card.id, [(d.id, d.name) for d in decks])
 
     await message.answer(
-        text=f"Карточка найдена!\n\n<b>Вопрос:</b> {question}\n\nВыберите новую колоду:",
+        text=f"Карточка найдена!\n\n<b>Вопрос:</b> {escape(question)}\n\nВыберите новую колоду:",
         reply_markup=keyboard,
         parse_mode="HTML",
     )
@@ -252,7 +253,7 @@ async def on_set_deck_callback(callback: CallbackQuery) -> None:
             label = deck.name if deck else label
 
     await callback.message.edit_text(
-        f"Колода карточки обновлена: <b>{label}</b>",
+        f"Колода карточки обновлена: <b>{escape(label)}</b>",
         parse_mode="HTML",
         reply_markup=back_to_decks_kb(),
     )

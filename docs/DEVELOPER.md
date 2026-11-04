@@ -160,6 +160,7 @@ CI (`.github/workflows/ci.yml`) на push/PR в `main`: pytest + ruff, typecheck
 | `app/services/latex_service.py` | Детект LaTeX и сборка rich-сообщения с формулами |
 | `app/services/pro_service.py` | Доступ к Pro: бесплатный список, подписка, платежи |
 | `app/bot/handlers/pro.py` | Экран Pro, оплата в Telegram Stars, `/paysupport`, `/terms` |
+| `app/bot/handlers/errors.py` | Ответ при сбоях и на непонятные сообщения |
 | `app/bot/card_media.py` | Отправка карточки текстом или rich-сообщением с формулами |
 | `app/services/token_service.py` | Генерация и хеширование токенов |
 | `app/services/notification_service.py` | Отправка системных уведомлений (напр. первый sync) |

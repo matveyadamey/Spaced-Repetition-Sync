@@ -3,11 +3,13 @@ import logging
 from aiogram import Bot
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
 from app.config import settings
 from app.database import get_session
+from app.models.card import Card
 from app.models.user import User
 from app.schemas.deck import DeckCreate, DeckListResponse, DeckOut
 from app.schemas.sync import SyncRequest, SyncResponse
@@ -75,6 +77,25 @@ async def sync_endpoint(
         len(payload.cards),
     )
     telegram_id = user.telegram_id
+
+    if not payload.cards and not payload.allow_empty:
+        existing = await session.scalar(
+            select(func.count())
+            .select_from(Card)
+            .where(Card.user_id == user.id, Card.source_file == payload.source_file.strip())
+        )
+        if existing:
+            logger.warning("Empty sync refused for user_id=%s", user.id)
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": (
+                        f"В заметке не найдено карточек, а на сервере их {existing}. "
+                        "Ничего не удалено. Проверьте разделитель и обновите плагин."
+                    )
+                },
+            )
+
     try:
         result = await sync_cards(
             session,

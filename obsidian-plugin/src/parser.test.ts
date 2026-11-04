@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeByQuestion, parseCards } from "./parser";
+import { countSkippedBlocks, dedupeByQuestion, parseCards } from "./parser";
 
 describe("parseCards", () => {
   it("parses single-line cards with default delimiter", () => {
@@ -33,6 +33,27 @@ describe("parseCards", () => {
   it("requires both question and answer", () => {
     expect(parseCards("Only? ::", "::", "a.md")).toEqual([]);
     expect(parseCards(":: only answer", "::", "a.md")).toEqual([]);
+  });
+});
+
+describe("delimiter inside the question", () => {
+  it("keeps a card whose question contains the delimiter", () => {
+    const cards = parseCards("Что такое std::vector? :: Контейнер", "::", "a.md");
+    expect(cards).toHaveLength(1);
+    expect(cards[0].question).toBe("Что такое std::vector?");
+    expect(cards[0].answer).toBe("Контейнер");
+  });
+
+  it("keeps the delimiter inside the answer", () => {
+    const cards = parseCards("Какой тип? :: std::vector", "::", "a.md");
+    expect(cards[0].answer).toBe("std::vector");
+  });
+});
+
+describe("countSkippedBlocks", () => {
+  it("counts blocks with a delimiter that gave no card", () => {
+    const content = "Хорошая? :: да\n\nБез знака :: нет\n\nПросто текст";
+    expect(countSkippedBlocks(content, "::")).toBe(1);
   });
 });
 

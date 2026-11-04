@@ -110,7 +110,7 @@ matveyadamey/Spaced-Repetition-Sync
 5. Выберите **latest** (автообновления) или конкретную версию (frozen).
 6. Включите **Spaced Repetition Sync**.
 7. В настройках плагина укажите:
-   - **Token** — из `/token` в Telegram
+   - **Token** — кнопка «Получить новый токен» в Telegram-боте
    - **Delimiter** — разделитель карточек (по умолчанию `::`)
 
 URL сервера встроен в плагин (`https://spaced-repetition-sync-production-7921.up.railway.app`), отдельно указывать его не нужно.
