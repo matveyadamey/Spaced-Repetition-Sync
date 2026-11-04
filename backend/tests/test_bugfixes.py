@@ -420,7 +420,7 @@ async def test_very_long_card_is_cut_for_plain_fallback():
 
 
 def test_notification_query_requires_cards_to_review():
-    query = notification_service.users_to_notify_query()
+    query = notification_service.users_to_notify_query("Europe/Moscow")
     sql = str(query.compile(dialect=postgresql.dialect()))
 
     assert "EXISTS" in sql

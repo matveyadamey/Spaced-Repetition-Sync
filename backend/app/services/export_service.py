@@ -1,3 +1,5 @@
+import re
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,9 @@ def format_card(question: str, answer: str, delimiter: str = DEFAULT_DELIMITER) 
     """Format one card in Obsidian-compatible markdown."""
     q = question.strip()
     a = answer.strip()
+    blank_line = re.compile(r"\n\s*\n")
+    if "?" not in q or blank_line.search(q) or blank_line.search(a):
+        return f"start{delimiter}\n{q}\n{delimiter}\n{a}\n{delimiter}end"
     needs_multiline = "\n" in q or "\n" in a or delimiter in q or delimiter in a
     if needs_multiline:
         return f"{q}\n{delimiter}\n{a}"

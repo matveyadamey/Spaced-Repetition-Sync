@@ -1028,7 +1028,8 @@ async def test_show_main_menu_displays_correct_text(session, monkeypatch, user_w
 
 
 @pytest.mark.asyncio
-async def test_settings_menu_shows_notifications_status(monkeypatch):
+async def test_settings_menu_shows_notifications_status(session, monkeypatch):
+    patch_session(monkeypatch, session)
     callback = make_callback("settings")
     with patch.object(settings, "get_allow_notifications", new=AsyncMock(return_value=True)):
         await settings.settings_menu(callback)
@@ -1045,7 +1046,8 @@ async def test_settings_menu_shows_notifications_status(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_settings_menu_shows_disabled_notifications(monkeypatch):
+async def test_settings_menu_shows_disabled_notifications(session, monkeypatch):
+    patch_session(monkeypatch, session)
     callback = make_callback("settings")
     with patch.object(settings, "get_allow_notifications", new=AsyncMock(return_value=False)):
         await settings.settings_menu(callback)

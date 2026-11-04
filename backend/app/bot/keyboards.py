@@ -1,5 +1,6 @@
 from aiogram.types import CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup
 
+from app.services.clock import utc_offset_label
 from app.services.deck_service import NO_DECK_LABEL
 from app.services.sm2 import apply_sm2
 
@@ -264,6 +265,48 @@ def onboarding_card_kb() -> InlineKeyboardMarkup:
                     text="🏠 Пропустить в главное меню", callback_data="onboarding_finish"
                 )
             ],
+        ]
+    )
+
+
+# --- КЛАВИАТУРЫ ЧАСОВОГО ПОЯСА ---
+COMMON_TIMEZONES = (
+    ("Калининград", "Europe/Kaliningrad"),
+    ("Москва", "Europe/Moscow"),
+    ("Самара", "Europe/Samara"),
+    ("Екатеринбург", "Asia/Yekaterinburg"),
+    ("Омск", "Asia/Omsk"),
+    ("Красноярск", "Asia/Krasnoyarsk"),
+    ("Иркутск", "Asia/Irkutsk"),
+    ("Якутск", "Asia/Yakutsk"),
+    ("Владивосток", "Asia/Vladivostok"),
+    ("Магадан", "Asia/Magadan"),
+    ("Камчатка", "Asia/Kamchatka"),
+    ("Минск", "Europe/Minsk"),
+    ("Киев", "Europe/Kyiv"),
+    ("Алматы", "Asia/Almaty"),
+    ("Берлин", "Europe/Berlin"),
+    ("Лондон", "Europe/London"),
+)
+
+
+def timezone_kb() -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(
+            text=f"{label} ({utc_offset_label(timezone)})", callback_data=f"tz:{timezone}"
+        )
+        for label, timezone in COMMON_TIMEZONES
+    ]
+    rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([InlineKeyboardButton(text="Другой пояс", callback_data="tz_other")])
+    rows.append([InlineKeyboardButton(text="◀️ Назад к настройкам", callback_data="settings")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def back_to_settings_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="◀️ Назад к настройкам", callback_data="settings")]
         ]
     )
 

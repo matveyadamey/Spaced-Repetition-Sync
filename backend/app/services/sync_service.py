@@ -127,7 +127,7 @@ async def sync_cards(
     if new_count and total_after_sync > settings.free_card_limit and not has_pro(user):
         raise CardLimitExceeded(settings.free_card_limit, total_after_sync)
 
-    today = current_date()
+    today = current_date(user.timezone)
     now = datetime.now(UTC)
     incoming_questions: set[str] = set()
 

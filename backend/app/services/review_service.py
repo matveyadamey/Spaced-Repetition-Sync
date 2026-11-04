@@ -48,7 +48,7 @@ def _deck_filter(deck_id: int | None):
 
 async def list_reviewable_decks(session: AsyncSession, user: User) -> list[tuple[int | None, str]]:
     """Return decks for /review picker: колоды, где сегодня есть что повторять."""
-    today = current_date()
+    today = current_date(user.timezone)
     is_ready = or_(Progress.next_review <= today, Progress.last_reviewed_at.is_(None))
 
     named_ready = await session.execute(
@@ -82,7 +82,7 @@ async def start_review_session(
     deck_id: int | None = None,
     difficulty: int = 3,  # 1: с оценкой «Легко», 2: «Легко» и «Средне», 3: все
 ) -> ReviewSession | None:
-    today = current_date()
+    today = current_date(user.timezone)
     deck_clause = _deck_filter(deck_id)
 
     if difficulty == 1:
@@ -207,7 +207,9 @@ async def rate_current_card(
     if progress is None:
         return False, review_session.reviewed_count
 
+    user = await session.get(User, review_session.user_id)
     sm2 = apply_sm2(
+        today=current_date(user.timezone if user else None),
         q=q,
         interval=progress.interval,
         ease_factor=progress.ease_factor,
@@ -242,7 +244,10 @@ async def get_today_counts(session: AsyncSession, user: User) -> tuple[int, int]
         .where(Card.user_id == user.id)
     )
     due = await session.scalar(
-        base.where(Progress.last_reviewed_at.is_not(None), Progress.next_review <= current_date())
+        base.where(
+            Progress.last_reviewed_at.is_not(None),
+            Progress.next_review <= current_date(user.timezone),
+        )
     )
     new = await session.scalar(base.where(Progress.last_reviewed_at.is_(None)))
     new = min(new or 0, settings.max_new_cards_per_session)
@@ -250,8 +255,8 @@ async def get_today_counts(session: AsyncSession, user: User) -> tuple[int, int]
 
 
 async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]:
-    today = current_date()
-    start_of_day = start_of_current_day()
+    today = current_date(user.timezone)
+    start_of_day = start_of_current_day(user.timezone)
 
     total = await session.scalar(
         select(func.count()).select_from(Card).where(Card.user_id == user.id)
@@ -295,7 +300,7 @@ async def get_stats(session: AsyncSession, user: User) -> dict[str, int | float]
 
 
 async def reset_progress(session: AsyncSession, user: User) -> int:
-    today = current_date()
+    today = current_date(user.timezone)
     now = datetime.now(UTC)
     result = await session.execute(
         select(Progress).join(Card, Card.id == Progress.card_id).where(Card.user_id == user.id)

@@ -187,7 +187,7 @@ export async function syncCards(
 
 export function formatSyncNotice(result: SyncResult, skippedBlocks = 0): string {
   const skipped = skippedBlocks
-    ? `\nПропущено: ${skippedBlocks} (нет «?» или пустой ответ)`
+    ? `\nПропущено: ${skippedBlocks} (проверьте формат: нужен «?» или start:: … ::end)`
     : "";
   return (
     "Синхронизация завершена.\n\n" +

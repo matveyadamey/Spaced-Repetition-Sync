@@ -27,6 +27,21 @@ def test_format_card_multiline_when_delimiter_in_text():
     assert text == "What is :: here?\n::\nstill :: ok"
 
 
+def test_format_card_marks_answer_with_blank_lines():
+    text = format_card("Q?", "First\n\nSecond")
+    assert text == "start::\nQ?\n::\nFirst\n\nSecond\n::end"
+
+
+def test_format_card_marks_question_with_blank_lines():
+    text = format_card("First\n\nSecond?", "A")
+    assert text == "start::\nFirst\n\nSecond?\n::\nA\n::end"
+
+
+def test_format_card_marks_question_without_question_mark():
+    text = format_card("напиши heap sort", "код")
+    assert text == "start::\nнапиши heap sort\n::\nкод\n::end"
+
+
 def test_safe_filename():
     assert safe_filename("Матан") == "Матан.md"
     assert safe_filename("a/b:c") == "a_b_c.md"

@@ -51,8 +51,11 @@ async def test_get_users_to_notify():
     mock_result = MagicMock()
     mock_result.__iter__ = lambda self: iter([fake_row_1, fake_row_2])
 
+    timezones = MagicMock()
+    timezones.scalars.return_value = [None]
+
     mock_session = AsyncMock()
-    mock_session.execute = AsyncMock(return_value=mock_result)
+    mock_session.execute = AsyncMock(side_effect=[timezones, mock_result])
 
     class MockSessionManager:
         async def __aenter__(self):
@@ -61,12 +64,16 @@ async def test_get_users_to_notify():
         async def __aexit__(self, *args):
             pass
 
-    with patch("app.services.notification_service.AsyncSessionLocal", MockSessionManager):
+    reminder_time = SimpleNamespace(hour=notification_service.REMINDER_HOUR)
+    with (
+        patch("app.services.notification_service.AsyncSessionLocal", MockSessionManager),
+        patch("app.services.notification_service.local_now", return_value=reminder_time),
+    ):
         users_to_notify = await get_users_to_notify()
 
     assert users_to_notify == {111: 48, 444: 72}
 
-    mock_session.execute.assert_awaited_once()
+    assert mock_session.execute.await_count == 2
 
 
 # ==========================================
@@ -180,7 +187,7 @@ def test_start_scheduler():
         start_scheduler(bot)
 
         mock_scheduler_instance.add_job.assert_called_once_with(
-            send_notifications, "cron", hour="12", minute="00", timezone="Europe/Moscow", args=[bot]
+            send_notifications, "cron", minute="00", timezone="UTC", args=[bot]
         )
         mock_scheduler_instance.start.assert_called_once()
 

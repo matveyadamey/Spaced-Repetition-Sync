@@ -28,6 +28,10 @@ class DeckManagementStates(StatesGroup):
     waiting_for_edit_question = State()
 
 
+class SettingsStates(StatesGroup):
+    waiting_for_timezone = State()
+
+
 class OnboardingStates(StatesGroup):
     """Состояния онбординга"""
 

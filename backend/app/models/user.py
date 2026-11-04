@@ -21,6 +21,9 @@ class User(Base):
         Boolean, nullable=False, server_default="true"
     )
 
+    # None means the application's default timezone
+    timezone: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     pro_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     cards = relationship("Card", back_populates="user", cascade="all, delete-orphan")

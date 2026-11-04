@@ -41,7 +41,7 @@ Railway сам создаст `DATABASE_URL` в variables у сервиса Post
 | `LOG_LEVEL` | `INFO` |
 | `SUPPORT_CONTACT` | контакт для вопросов по оплате: Telegram или почта |
 | `FREE_ACCESS_TELEGRAM_IDS` | Telegram ID через запятую: этим аккаунтам Pro бесплатно |
-| `APP_TIMEZONE` | часовой пояс смены дня, по умолчанию `Europe/Moscow` |
+| `APP_TIMEZONE` | часовой пояс для тех, кто не выбрал свой в настройках бота, по умолчанию `Europe/Moscow` |
 | `FREE_CARD_LIMIT` | лимит карточек без Pro, по умолчанию `300` |
 | `PRO_PRICE_STARS` | цена Pro в звёздах за 30 дней, по умолчанию `149` |
 

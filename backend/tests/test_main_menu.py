@@ -141,6 +141,12 @@ async def test_menu_without_cards_explains_next_step(session, user_with_token, p
 @pytest.mark.asyncio
 async def test_rare_actions_moved_to_settings(monkeypatch):
     monkeypatch.setattr(settings_handler, "get_allow_notifications", AsyncMock(return_value=True))
+    monkeypatch.setattr(settings_handler, "AsyncSessionLocal", lambda: SessionContext(AsyncMock()))
+    monkeypatch.setattr(
+        settings_handler,
+        "get_or_create_user",
+        AsyncMock(return_value=SimpleNamespace(timezone=None)),
+    )
     callback = SimpleNamespace(
         from_user=SimpleNamespace(id=1),
         message=SimpleNamespace(edit_text=AsyncMock()),

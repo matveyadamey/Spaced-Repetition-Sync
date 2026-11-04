@@ -197,7 +197,30 @@ function openDeckNameModal(app) {
 }
 
 // src/parser.ts
-function parseBlock(block, delimiter, sourceFile) {
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function parseMarkedCard(body, delimiter, sourceFile) {
+  const lines = body.split("\n");
+  const dividerLine = lines.findIndex((line) => line.trim() === delimiter);
+  let question;
+  let answer;
+  if (dividerLine !== -1) {
+    question = lines.slice(0, dividerLine).join("\n");
+    answer = lines.slice(dividerLine + 1).join("\n");
+  } else {
+    const divider = new RegExp(`\\s${escapeRegExp(delimiter)}\\s`).exec(body);
+    if (!divider) {
+      return null;
+    }
+    question = body.slice(0, divider.index);
+    answer = body.slice(divider.index + divider[0].length);
+  }
+  question = question.trim();
+  answer = answer.trim();
+  return question && answer ? { question, answer, source_file: sourceFile } : null;
+}
+function parseUnmarkedBlock(block, delimiter, sourceFile) {
   let idx = block.indexOf(delimiter);
   while (idx !== -1) {
     const question = block.slice(0, idx).trim();
@@ -209,29 +232,73 @@ function parseBlock(block, delimiter, sourceFile) {
   }
   return null;
 }
-function splitBlocks(content) {
-  return content.split(/\n\s*\n+/).map((block) => block.trim()).filter(Boolean);
-}
-function parseCards(content, delimiter, sourceFile) {
-  if (!delimiter) {
-    return [];
-  }
-  const cards = [];
-  for (const block of splitBlocks(content)) {
-    const card = parseBlock(block, delimiter, sourceFile);
-    if (card) {
-      cards.push(card);
+function findClosingLine(lines, start, opener, closer) {
+  for (let i = start; i < lines.length; i++) {
+    if (i > start && lines[i].trimStart().startsWith(opener)) {
+      return -1;
+    }
+    const line = lines[i].trimEnd();
+    const closerAt = line.length - closer.length;
+    const minAt = i === start ? lines[i].length - lines[i].trimStart().length + opener.length : 0;
+    if (line.endsWith(closer) && closerAt >= minAt && (closerAt === 0 || /\s/.test(line[closerAt - 1]))) {
+      return i;
     }
   }
-  return cards;
+  return -1;
+}
+function parseNote(content, delimiter, sourceFile) {
+  const cards = [];
+  let skipped = 0;
+  if (!delimiter) {
+    return { cards, skipped };
+  }
+  const opener = `start${delimiter}`;
+  const closer = `${delimiter}end`;
+  const lines = content.split("\n");
+  let plainLines = [];
+  const flushPlainLines = () => {
+    for (const block of plainLines.join("\n").split(/\n\s*\n+/)) {
+      const card = parseUnmarkedBlock(block, delimiter, sourceFile);
+      if (card) {
+        cards.push(card);
+      } else if (block.includes(delimiter)) {
+        skipped += 1;
+      }
+    }
+    plainLines = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trimStart().startsWith(opener)) {
+      plainLines.push(lines[i]);
+      continue;
+    }
+    flushPlainLines();
+    const closing = findClosingLine(lines, i, opener, closer);
+    if (closing === -1) {
+      skipped += 1;
+      while (i + 1 < lines.length && lines[i + 1].trim()) {
+        i += 1;
+      }
+      continue;
+    }
+    const marked = lines.slice(i, closing + 1).join("\n").trim();
+    const body = marked.slice(opener.length, marked.length - closer.length);
+    const card = parseMarkedCard(body, delimiter, sourceFile);
+    if (card) {
+      cards.push(card);
+    } else {
+      skipped += 1;
+    }
+    i = closing;
+  }
+  flushPlainLines();
+  return { cards, skipped };
+}
+function parseCards(content, delimiter, sourceFile) {
+  return parseNote(content, delimiter, sourceFile).cards;
 }
 function countSkippedBlocks(content, delimiter) {
-  if (!delimiter) {
-    return 0;
-  }
-  return splitBlocks(content).filter(
-    (block) => block.includes(delimiter) && !parseBlock(block, delimiter, "")
-  ).length;
+  return parseNote(content, delimiter, "").skipped;
 }
 function dedupeByQuestion(cards) {
   const seen = /* @__PURE__ */ new Set();
@@ -374,7 +441,7 @@ async function syncCards(serverUrl, token, sourceFile, deck, cards, allowEmpty =
 }
 function formatSyncNotice(result, skippedBlocks = 0) {
   const skipped = skippedBlocks ? `
-\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E: ${skippedBlocks} (\u043D\u0435\u0442 \xAB?\xBB \u0438\u043B\u0438 \u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442)` : "";
+\u041F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E: ${skippedBlocks} (\u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0444\u043E\u0440\u043C\u0430\u0442: \u043D\u0443\u0436\u0435\u043D \xAB?\xBB \u0438\u043B\u0438 start:: \u2026 ::end)` : "";
   return `\u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u0430.
 
 \u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E: ${result.added}

@@ -6,7 +6,7 @@ from aiogram import Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import ErrorEvent, Message
 
-from app.bot.handlers.utils import DeckManagementStates
+from app.bot.handlers.utils import DeckManagementStates, SettingsStates
 from app.bot.keyboards import main_menu_kb
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,10 @@ async def on_error(event: ErrorEvent) -> bool:
 @router.message()
 async def on_unknown_message(message: Message, state: FSMContext) -> None:
     current_state = await state.get_state()
-    if current_state in DeckManagementStates.__state_names__:
+    if current_state in (
+        *DeckManagementStates.__state_names__,
+        *SettingsStates.__state_names__,
+    ):
         await message.answer("Нужен текст. Отправьте его одним сообщением или нажмите «Назад».")
         return
     await message.answer(

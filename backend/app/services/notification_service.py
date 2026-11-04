@@ -13,7 +13,7 @@ from app.models.card import Card
 from app.models.progress import Progress
 from app.models.review_session import ReviewSession
 from app.models.user import User
-from app.services.clock import current_date
+from app.services.clock import current_date, local_now
 
 logging.basicConfig(
     level=getattr(logging, settings.log_level.upper(), logging.INFO),
@@ -25,13 +25,18 @@ logging.getLogger("apscheduler").setLevel(logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 
-def users_to_notify_query():
+REMINDER_HOUR = 12
+
+
+def users_to_notify_query(timezone: str):
     has_cards_to_review = (
         select(Card.id)
         .join(Progress, Progress.card_id == Card.id)
         .where(
             Card.user_id == User.id,
-            or_(Progress.next_review <= current_date(), Progress.last_reviewed_at.is_(None)),
+            or_(
+                Progress.next_review <= current_date(timezone), Progress.last_reviewed_at.is_(None)
+            ),
         )
         .exists()
     )
@@ -48,7 +53,11 @@ def users_to_notify_query():
         )
         .select_from(User)
         .outerjoin(ReviewSession, User.id == ReviewSession.user_id)
-        .where(User.allow_notifications, has_cards_to_review)
+        .where(
+            User.allow_notifications,
+            has_cards_to_review,
+            func.coalesce(User.timezone, settings.app_timezone) == timezone,
+        )
         .group_by(User.id, User.telegram_id)
         .having(
             func.now() - func.coalesce(func.max(ReviewSession.created_at), User.created_at)
@@ -58,9 +67,19 @@ def users_to_notify_query():
 
 
 async def get_users_to_notify() -> dict[int, int]:
+    """Users whose local time is the reminder hour; the job runs every hour."""
+    users: dict[int, int] = {}
     async with AsyncSessionLocal() as session:
-        result = await session.execute(users_to_notify_query())
-        return {row.telegram_id: int(row.delta_hours) for row in result}
+        result = await session.execute(
+            select(User.timezone).where(User.allow_notifications).distinct()
+        )
+        timezones = {timezone or settings.app_timezone for timezone in result.scalars()}
+        for timezone in timezones:
+            if local_now(timezone).hour != REMINDER_HOUR:
+                continue
+            rows = await session.execute(users_to_notify_query(timezone))
+            users.update({row.telegram_id: int(row.delta_hours) for row in rows})
+    return users
 
 
 async def send_notifications(bot: Bot):
@@ -145,9 +164,7 @@ async def notify_first_sync(
 
 def start_scheduler(bot: Bot):
     scheduler = AsyncIOScheduler()
-    scheduler.add_job(
-        send_notifications, "cron", hour="12", minute="00", timezone="Europe/Moscow", args=[bot]
-    )
+    scheduler.add_job(send_notifications, "cron", minute="00", timezone="UTC", args=[bot])
     scheduler.start()
 
 
