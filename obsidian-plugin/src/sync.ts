@@ -32,23 +32,23 @@ export class SyncError extends Error {
   }
 }
 
-function authHeaders(token: string): Record<string, string> {
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-}
-
 async function requestJson(
-  url: string,
+  serverUrl: string,
+  path: string,
   token: string,
   options: { method?: string; body?: string } = {},
 ): Promise<{ status: number; data: unknown }> {
+  const base = serverUrl.replace(/\/+$/, "");
+  const appsScript = base.startsWith("https://script.google.com/macros/s/");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (!appsScript) headers.Authorization = `Bearer ${token}`;
   try {
     const response = await requestUrl({
-      url,
+      url: appsScript
+        ? `${base}?path=${encodeURIComponent(path)}&token=${encodeURIComponent(token)}`
+        : `${base}${path}`,
       method: options.method ?? "GET",
-      headers: authHeaders(token),
+      headers,
       body: options.body,
       throw: false,
     });
@@ -57,6 +57,15 @@ async function requestJson(
       data = response.json;
     } catch {
       data = undefined;
+    }
+    if (
+      response.status === 200 &&
+      data !== null &&
+      typeof data === "object" &&
+      "status" in data &&
+      typeof data.status === "number"
+    ) {
+      return { status: data.status, data };
     }
     return { status: response.status, data };
   } catch (error) {
@@ -90,8 +99,7 @@ function raiseForStatus(status: number): void {
 }
 
 export async function fetchDecks(serverUrl: string, token: string): Promise<DeckInfo[]> {
-  const base = serverUrl.replace(/\/+$/, "");
-  const { status, data } = await requestJson(`${base}/api/v1/decks`, token);
+  const { status, data } = await requestJson(serverUrl, "/api/v1/decks", token);
   raiseForStatus(status);
   if (typeof data !== "object" || data === null || !("decks" in data) || !Array.isArray((data as { decks: unknown }).decks)) {
     throw new SyncError("Некорректный формат ответа сервера.", "format");
@@ -107,8 +115,7 @@ export async function createDeck(
   token: string,
   name: string,
 ): Promise<DeckInfo> {
-  const base = serverUrl.replace(/\/+$/, "");
-  const { status, data } = await requestJson(`${base}/api/v1/decks`, token, {
+  const { status, data } = await requestJson(serverUrl, "/api/v1/decks", token, {
     method: "POST",
     body: JSON.stringify({ name }),
   });
@@ -137,10 +144,7 @@ export async function syncCards(
   cards: ParsedCard[],
   allowEmpty = false,
 ): Promise<SyncResult> {
-  const base = serverUrl.replace(/\/+$/, "");
-  const url = `${base}/api/v1/sync`;
-
-  const { status, data } = await requestJson(url, token, {
+  const { status, data } = await requestJson(serverUrl, "/api/v1/sync", token, {
     method: "POST",
     body: JSON.stringify({
       source_file: sourceFile,

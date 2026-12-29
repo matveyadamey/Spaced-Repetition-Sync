@@ -21,6 +21,7 @@ interface SpacedRepetitionSettings {
   token: string;
   delimiter: string;
   autoSyncOnStartup: boolean;
+  serverUrl: string;
   noteDecks: Record<string, string | null>;
 }
 
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS: SpacedRepetitionSettings = {
   token: "",
   delimiter: "::",
   autoSyncOnStartup: false,
+  serverUrl: "",
   noteDecks: {},
 };
 
@@ -81,6 +83,7 @@ export default class SpacedRepetitionPlugin extends Plugin {
 
     try {
       const token = this.settings.token.trim();
+      const serverUrl = this.settings.serverUrl.trim() || SERVER_URL;
       const savedDeck = this.settings.noteDecks[active.path];
       let deckName: string | null = null;
 
@@ -92,7 +95,7 @@ export default class SpacedRepetitionPlugin extends Plugin {
         deckName = savedDeck;
       } else {
         new Notice("Загрузка списка колод…");
-        let decks = await fetchDecks(SERVER_URL, token);
+        let decks = await fetchDecks(serverUrl, token);
 
         while (true) {
           const choice = await this.chooseDeck(decks, savedDeck);
@@ -105,9 +108,9 @@ export default class SpacedRepetitionPlugin extends Plugin {
             if (!newName) {
               continue;
             }
-            const created = await createDeck(SERVER_URL, token, newName);
+            const created = await createDeck(serverUrl, token, newName);
             new Notice(`Колода создана: ${created.name}`);
-            decks = await fetchDecks(SERVER_URL, token);
+            decks = await fetchDecks(serverUrl, token);
             deckName = created.name;
             break;
           }
@@ -136,7 +139,7 @@ export default class SpacedRepetitionPlugin extends Plugin {
       const deckLabel = deckName ?? NO_DECK_LABEL;
       new Notice(`Отправка ${cards.length} карточек в «${deckLabel}»…`);
 
-      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards, allowEmpty);
+      const result = await syncCards(serverUrl, token, active.path, deckName, cards, allowEmpty);
       this.settings.noteDecks[active.path] = deckName;
       await this.saveSettings();
       const skipped = countSkippedBlocks(content, this.settings.delimiter);
@@ -173,6 +176,19 @@ class SpacedRepetitionSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h2", { text: "Spaced Repetition Sync" });
+
+    new Setting(containerEl)
+      .setName("Server URL")
+      .setDesc("Оставьте пустым для основного сервера. Для Apps Script вставьте URL развёрнутого Web App.")
+      .addText((text) =>
+        text
+          .setPlaceholder("https://script.google.com/macros/s/.../exec")
+          .setValue(this.plugin.settings.serverUrl)
+          .onChange(async (value) => {
+            this.plugin.settings.serverUrl = value.trim();
+            await this.plugin.saveSettings();
+          }),
+      );
 
     new Setting(containerEl)
       .setName("Token")
