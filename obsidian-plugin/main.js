@@ -322,18 +322,16 @@ var SyncError = class extends Error {
     this.name = "SyncError";
   }
 };
-function authHeaders(token) {
-  return {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json"
-  };
-}
-async function requestJson(url, token, options = {}) {
+async function requestJson(serverUrl, path, token, options = {}) {
+  const base = serverUrl.replace(/\/+$/, "");
+  const appsScript = base.startsWith("https://script.google.com/macros/s/");
+  const headers = { "Content-Type": "application/json" };
+  if (!appsScript) headers.Authorization = `Bearer ${token}`;
   try {
     const response = await (0, import_obsidian2.requestUrl)({
-      url,
+      url: appsScript ? `${base}?path=${encodeURIComponent(path)}&token=${encodeURIComponent(token)}` : `${base}${path}`,
       method: options.method ?? "GET",
-      headers: authHeaders(token),
+      headers,
       body: options.body,
       throw: false
     });
@@ -342,6 +340,9 @@ async function requestJson(url, token, options = {}) {
       data = response.json;
     } catch {
       data = void 0;
+    }
+    if (response.status === 200 && data !== null && typeof data === "object" && "status" in data && typeof data.status === "number") {
+      return { status: data.status, data };
     }
     return { status: response.status, data };
   } catch (error) {
@@ -375,8 +376,7 @@ function raiseForStatus(status) {
   }
 }
 async function fetchDecks(serverUrl, token) {
-  const base = serverUrl.replace(/\/+$/, "");
-  const { status, data } = await requestJson(`${base}/api/v1/decks`, token);
+  const { status, data } = await requestJson(serverUrl, "/api/v1/decks", token);
   raiseForStatus(status);
   if (typeof data !== "object" || data === null || !("decks" in data) || !Array.isArray(data.decks)) {
     throw new SyncError("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u043E\u0442\u0432\u0435\u0442\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0430.", "format");
@@ -387,8 +387,7 @@ async function fetchDecks(serverUrl, token) {
   }));
 }
 async function createDeck(serverUrl, token, name) {
-  const base = serverUrl.replace(/\/+$/, "");
-  const { status, data } = await requestJson(`${base}/api/v1/decks`, token, {
+  const { status, data } = await requestJson(serverUrl, "/api/v1/decks", token, {
     method: "POST",
     body: JSON.stringify({ name })
   });
@@ -406,9 +405,7 @@ async function createDeck(serverUrl, token, name) {
   };
 }
 async function syncCards(serverUrl, token, sourceFile, deck, cards, allowEmpty = false) {
-  const base = serverUrl.replace(/\/+$/, "");
-  const url = `${base}/api/v1/sync`;
-  const { status, data } = await requestJson(url, token, {
+  const { status, data } = await requestJson(serverUrl, "/api/v1/sync", token, {
     method: "POST",
     body: JSON.stringify({
       source_file: sourceFile,
@@ -455,6 +452,7 @@ var DEFAULT_SETTINGS = {
   token: "",
   delimiter: "::",
   autoSyncOnStartup: false,
+  serverUrl: "",
   noteDecks: {}
 };
 var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
@@ -498,6 +496,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
     }
     try {
       const token = this.settings.token.trim();
+      const serverUrl = this.settings.serverUrl.trim() || SERVER_URL;
       const savedDeck = this.settings.noteDecks[active.path];
       let deckName = null;
       if (fromStartup) {
@@ -507,7 +506,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
         deckName = savedDeck;
       } else {
         new import_obsidian3.Notice("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0441\u043F\u0438\u0441\u043A\u0430 \u043A\u043E\u043B\u043E\u0434\u2026");
-        let decks = await fetchDecks(SERVER_URL, token);
+        let decks = await fetchDecks(serverUrl, token);
         while (true) {
           const choice = await this.chooseDeck(decks, savedDeck);
           if (choice === "cancelled") {
@@ -519,9 +518,9 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
             if (!newName) {
               continue;
             }
-            const created = await createDeck(SERVER_URL, token, newName);
+            const created = await createDeck(serverUrl, token, newName);
             new import_obsidian3.Notice(`\u041A\u043E\u043B\u043E\u0434\u0430 \u0441\u043E\u0437\u0434\u0430\u043D\u0430: ${created.name}`);
-            decks = await fetchDecks(SERVER_URL, token);
+            decks = await fetchDecks(serverUrl, token);
             deckName = created.name;
             break;
           }
@@ -546,7 +545,7 @@ var SpacedRepetitionPlugin = class extends import_obsidian3.Plugin {
       }
       const deckLabel = deckName ?? NO_DECK_LABEL;
       new import_obsidian3.Notice(`\u041E\u0442\u043F\u0440\u0430\u0432\u043A\u0430 ${cards.length} \u043A\u0430\u0440\u0442\u043E\u0447\u0435\u043A \u0432 \xAB${deckLabel}\xBB\u2026`);
-      const result = await syncCards(SERVER_URL, token, active.path, deckName, cards, allowEmpty);
+      const result = await syncCards(serverUrl, token, active.path, deckName, cards, allowEmpty);
       this.settings.noteDecks[active.path] = deckName;
       await this.saveSettings();
       const skipped = countSkippedBlocks(content, this.settings.delimiter);
@@ -577,6 +576,12 @@ var SpacedRepetitionSettingTab = class extends import_obsidian3.PluginSettingTab
     const { containerEl } = this;
     containerEl.empty();
     containerEl.createEl("h2", { text: "Spaced Repetition Sync" });
+    new import_obsidian3.Setting(containerEl).setName("Server URL").setDesc("\u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u043C \u0434\u043B\u044F \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0433\u043E \u0441\u0435\u0440\u0432\u0435\u0440\u0430. \u0414\u043B\u044F Apps Script \u0432\u0441\u0442\u0430\u0432\u044C\u0442\u0435 URL \u0440\u0430\u0437\u0432\u0451\u0440\u043D\u0443\u0442\u043E\u0433\u043E Web App.").addText(
+      (text) => text.setPlaceholder("https://script.google.com/macros/s/.../exec").setValue(this.plugin.settings.serverUrl).onChange(async (value) => {
+        this.plugin.settings.serverUrl = value.trim();
+        await this.plugin.saveSettings();
+      })
+    );
     new import_obsidian3.Setting(containerEl).setName("Token").setDesc("\u0422\u043E\u043A\u0435\u043D \u0438\u0437 Telegram-\u0431\u043E\u0442\u0430: \u043A\u043D\u043E\u043F\u043A\u0430 \xAB\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u0442\u043E\u043A\u0435\u043D\xBB").addText(
       (text) => text.setPlaceholder("\u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0442\u043E\u043A\u0435\u043D").setValue(this.plugin.settings.token).onChange(async (value) => {
         this.plugin.settings.token = value.trim();
